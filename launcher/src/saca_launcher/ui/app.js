@@ -382,7 +382,7 @@ function appendLog(line) {
 function openSetup() { $("#setup").classList.remove("hidden"); runSetupCheck(); }
 function closeSetup() { $("#setup").classList.add("hidden"); }
 
-const ACTION_LABEL = { wsl_install: "WSL installieren", packages: "Installieren", saca: "Installieren" };
+const ACTION_LABEL = { wsl_install: "WSL installieren", reboot: "Jetzt neu starten", distro_install: "Ubuntu installieren", packages: "Installieren", saca: "Installieren" };
 
 async function runSetupCheck() {
   $("#setup-sub").textContent = "Ich prüfe, was auf diesem Computer fehlt …";
@@ -419,6 +419,12 @@ function renderSetup() {
 
 async function runStep(itemId, action) {
   if (S.setupBusy) return;
+  if (action === "reboot") {
+    const ok = await confirmDialog("Windows neu starten?", "Windows startet in 30 Sekunden neu. Speichere vorher deine Arbeit in anderen Programmen. Danach öffnest du den Launcher wieder, die Einrichtung geht dort weiter.", "Neu starten");
+    if (ok && (await api().restart_windows())) toast("Windows startet gleich neu. Abbrechen: Eingabeaufforderung, shutdown /a", "warn");
+    else if (ok) toast("Der Neustart konnte nicht ausgelöst werden. Bitte Windows selbst neu starten.", "err");
+    return;
+  }
   S.setupBusy = itemId;
   $("#setup-log").textContent = "";
   renderSetup();

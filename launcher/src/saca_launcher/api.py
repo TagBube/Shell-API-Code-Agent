@@ -105,7 +105,12 @@ class Api:
     def setup_check(self) -> dict[str, Any]:
         settings = self._store.settings()
         distros = wsl.list_distros()
-        installed = wsl.wsl_exe() is not None
+        feature_ok = wsl.wsl_works()
+        installed = feature_ok
+        if feature_ok and settings.get("reboot_pending"):
+            self._store.update_settings({"reboot_pending": False})
+            settings["reboot_pending"] = False
+        pending = bool(settings.get("reboot_pending")) and not feature_ok
         usable = wsl.usable_distros(distros)
         distro = wsl.choose_distro(distros, settings.get("distro"))
         wheel_ver = wheel_version(bundled_wheel())
@@ -130,20 +135,26 @@ class Api:
                 }
             )
 
-        wsl_detail = (
-            "bereit"
-            if usable
-            else "Keine WSL2-Distribution gefunden. Die Einrichtung kann Ubuntu installieren "
-            "(Administratorrechte und ein Neustart sind nötig)."
-        )
-        item("wsl", "WSL2 ist installiert", installed and bool(usable), wsl_detail, "wsl_install")
-        item(
-            "distro",
-            "Linux-Distribution",
-            bool(distro),
-            distro or "keine verfügbar",
-            None,
-        )
+        if pending:
+            wsl_detail = "Installiert. Windows muss einmal neu starten, danach geht es hier weiter."
+            wsl_action = "reboot"
+        elif feature_ok:
+            wsl_detail = "bereit"
+            wsl_action = None
+        else:
+            wsl_detail = (
+                "WSL2 fehlt. Die Installation braucht Administratorrechte und einen Neustart."
+            )
+            wsl_action = "wsl_install"
+        item("wsl", "WSL2 ist installiert", feature_ok, wsl_detail, wsl_action)
+        if feature_ok or distro:
+            item(
+                "distro",
+                "Linux-Distribution",
+                bool(distro),
+                distro or "Ubuntu wird heruntergeladen und eingerichtet (einige Minuten).",
+                "distro_install",
+            )
         if env is not None:
             packages_ok = env["python_ok"] and env["venv"] and env["bwrap"] and env["socat"]
             missing = []
@@ -195,7 +206,7 @@ class Api:
         return self.setup_check()
 
     def setup_run(self, step: str) -> dict[str, Any]:
-        if step not in ("wsl_install", "packages", "saca"):
+        if step not in ("wsl_install", "distro_install", "packages", "saca"):
             return {"started": False, "error": "Unbekannter Schritt."}
         if not self._setup_busy.acquire(blocking=False):
             return {"started": False, "error": "Es läuft bereits ein Schritt."}
@@ -211,6 +222,8 @@ class Api:
             distro = wsl.choose_distro(wsl.list_distros(), self._store.settings().get("distro"))
             if step == "wsl_install":
                 ok = self._install_wsl()
+            elif step == "distro_install":
+                ok = self._install_distro()
             elif step == "packages" and distro:
                 self._log(step, "Installiere Pakete (das kann einige Minuten dauern) …")
                 code = wsl.stream_script(
@@ -239,24 +252,64 @@ class Api:
             self._emit("setup_done", {"step": step, "ok": ok})
 
     def _install_wsl(self) -> bool:
-        self._log("wsl_install", "Starte die WSL-Installation mit Administratorrechten …")
-        self._log("wsl_install", "Bestätige die Windows-Rückfrage. Danach ist ein Neustart nötig.")
+        """Enable the WSL feature (needs admin). A reboot is required afterwards."""
+        step = "wsl_install"
+        self._log(step, "Aktiviere WSL mit Administratorrechten. Bestätige die Windows-Rückfrage …")
+        command = (
+            "$p = Start-Process wsl.exe -ArgumentList '--install','--no-distribution' "
+            "-Verb RunAs -Wait -PassThru; exit $p.ExitCode"
+        )
         try:
-            subprocess.Popen(
-                [
-                    "powershell.exe",
-                    "-NoProfile",
-                    "-Command",
-                    "Start-Process wsl.exe -ArgumentList '--install','-d','Ubuntu' -Verb RunAs",
-                ],
+            proc = subprocess.run(
+                ["powershell.exe", "-NoProfile", "-Command", command],
+                capture_output=True,
+                creationflags=wsl.CREATE_NO_WINDOW,
+                timeout=1800,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            self._log(step, f"Die Installation konnte nicht abgeschlossen werden: {exc}")
+            return False
+        if proc.returncode not in (0, 3010):
+            self._log(step, f"Die Installation wurde abgebrochen (Code {proc.returncode}).")
+            return False
+        if wsl.wsl_works():
+            self._log(step, "WSL ist bereits aktiv, kein Neustart nötig.")
+            return True
+        self._store.update_settings({"reboot_pending": True})
+        self._log(step, "Fertig. Windows muss jetzt einmal neu starten.")
+        return True
+
+    def _install_distro(self) -> bool:
+        """Install Ubuntu without the interactive first-run and create a normal user."""
+        step = "distro_install"
+        emit = lambda line: self._log(step, line)  # noqa: E731
+        emit("Lade Ubuntu herunter (das kann einige Minuten dauern) …")
+        code = wsl.stream_command(["--install", "-d", wsl.DISTRO_APP, "--no-launch"], emit)
+        if code != 0:
+            emit(f"Der Download ist fehlgeschlagen (Code {code}).")
+            return False
+        emit("Richte Ubuntu ein …")
+        if not wsl.register_distro(emit):
+            emit("Ubuntu ließ sich nicht einrichten. Öffne Ubuntu einmal über das Startmenü.")
+            return False
+        distro = wsl.choose_distro(wsl.list_distros(), None)
+        if not distro:
+            emit("Ubuntu wurde nicht gefunden.")
+            return False
+        code = wsl.stream_script(distro, wsl.FIRST_USER_SCRIPT, emit, user="root")
+        if code == 0:
+            wsl.terminate(distro)  # so that /etc/wsl.conf takes effect
+        return code == 0
+
+    def restart_windows(self) -> bool:
+        try:
+            subprocess.run(
+                ["shutdown.exe", "/r", "/t", "30", "/c", "Neustart für die WSL-Einrichtung"],
+                check=True,
                 creationflags=wsl.CREATE_NO_WINDOW,
             )
-        except OSError as exc:
-            self._log("wsl_install", f"Konnte die Installation nicht starten: {exc}")
+        except (OSError, subprocess.CalledProcessError):
             return False
-        self._log(
-            "wsl_install", "Die Installation läuft in einem eigenen Fenster. Starte danach neu."
-        )
         return True
 
     # ------------------------------------------------------------ settings and keys

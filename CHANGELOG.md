@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-11
+- fix: Launcher-Einrichtung auf frischem Windows: WSL-Feature, Neustart (Knopf „Jetzt neu starten“) und Ubuntu-Installation sind getrennte Schritte; nach dem Neustart geht es bei der Distribution weiter, statt wieder „WSL installieren“ zu zeigen. Ubuntu wird ohne interaktive Benutzerabfrage eingerichtet (Benutzer `saca`)
+
 ## [0.1.0] - 2026-12-11
 - feat: Launcher: Updater in den Einstellungen (sucht auf der GitHub-Releases-Seite nach `saca-setup-<version>.exe`, lädt nur von dort, prüft die SHA-256-Prüfsumme sofern GitHub sie liefert, startet den Installer); Credits für die TagBube-Organisation im Über-Tab
 - feat: Windows-Launcher (`launcher/`): eigenes Fenster mit Projekte-Übersicht, Einstellungen mit API-Schlüsselprofilen (Windows-Anmeldeinformationsspeicher), Einrichtungs-Assistent für WSL2 und Terminal-Tabs; Installer `saca-setup-<version>.exe` (Inno Setup, pro Benutzer)

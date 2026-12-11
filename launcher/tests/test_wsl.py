@@ -90,3 +90,31 @@ def test_saca_argv_quotes_extra_args_and_sets_cwd():
 def test_install_script_quotes_the_wheel_path():
     script = wsl.install_saca_script("/mnt/c/Users/a b/saca-0.1.0-py3-none-any.whl")
     assert "'/mnt/c/Users/a b/saca-0.1.0-py3-none-any.whl'" in script
+
+
+def test_first_user_script_sets_default_user():
+    script = wsl.FIRST_USER_SCRIPT
+    assert "useradd" in script and "default=saca" in script and "/etc/wsl.conf" in script
+    assert "\\n" in script  # printf gets the escaped newline, bash must not see a real one inside
+
+
+def test_setup_states_after_wsl_install(tmp_path, monkeypatch):
+    from saca_launcher import api as api_mod
+    from saca_launcher.store import Store
+
+    store = Store(tmp_path / "cfg")
+    api = api_mod.Api(store)
+    monkeypatch.setattr(api_mod.wsl, "list_distros", lambda: [])
+    monkeypatch.setattr(api_mod.wsl, "wsl_works", lambda: False)
+    first = api.setup_check()
+    assert first["items"][0]["action"] == "wsl_install" and len(first["items"]) == 1
+
+    store.update_settings({"reboot_pending": True})
+    pending = api.setup_check()
+    assert pending["items"][0]["action"] == "reboot"
+
+    monkeypatch.setattr(api_mod.wsl, "wsl_works", lambda: True)  # after the reboot
+    after = api.setup_check()
+    assert after["items"][0]["status"] == "ok"
+    assert after["items"][1]["id"] == "distro" and after["items"][1]["action"] == "distro_install"
+    assert store.settings()["reboot_pending"] is False
