@@ -17,3 +17,4 @@ sessions/
 launcher/build/
 launcher/*.spec.bak
 installer/Output/
+install test/
