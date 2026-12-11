@@ -18,6 +18,11 @@ Weitere Entscheidungen:
 - „Für diese Sitzung erlauben“ gilt bei `Bash` nur für den exakt gleichen Befehl, bei anderen Tools für das Tool. Außerhalb des Projekts wird nie gemerkt.
 - `bypassPermissions` wird nicht angeboten (`permission_mode="default"`, per Test abgesichert).
 
+## Launcher
+- API-Schlüssel liegen nur im Windows-Anmeldeinformationsspeicher und werden pro Sitzung als Umgebungsvariable an WSL übergeben. Sie erscheinen weder in Dateien noch in der Weboberfläche noch im Diagnosetext.
+- Externe Links öffnen nur für eine feste Liste von Anthropic- und Projektadressen.
+- Die Exe ist nicht signiert; Quelle prüfen, bevor man sie startet.
+
 ## Noch nicht geprüft
 Es fehlt der Test mit echtem Key: Sandbox gegen echte Ausbrüche, `env` im Agenten, `git push`-Hook im echten Ablauf, Login-Fallback. Die Schritte mit erwarteten Ergebnissen stehen in `realtest.md`. Bis dahin gilt die Sicherheit nur für die Logik als geprüft, nicht für die Sandbox selbst.
 

@@ -24,12 +24,14 @@ def resource_dir() -> Path:
 
 
 def ui_index() -> Path:
-    return resource_dir() / "ui" / "index.html"
+    # PyInstaller keeps the package layout, so the UI sits below saca_launcher/ when frozen.
+    base = resource_dir() / "saca_launcher" if getattr(sys, "frozen", False) else resource_dir()
+    return base / "ui" / "index.html"
 
 
 def icon_path() -> Path | None:
     for candidate in (
-        resource_dir() / "assets" / "icon.ico",
+        resource_dir() / "icon.ico",
         Path(__file__).parents[3] / "assets" / "icon.ico",  # source checkout
     ):
         if candidate.exists():

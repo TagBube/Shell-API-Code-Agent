@@ -43,6 +43,9 @@ saca list                             # alle Projekte
 saca remove meinprojekt
 ```
 
+## Windows-Launcher (Vorschau)
+Für Windows gibt es einen Installer mit eigenem Fenster, Projektübersicht und Schlüsselverwaltung (`dist/saca-setup-<version>.exe`, siehe `launcher/`). Er richtet WSL2 und die Sandbox ein, der Agent selbst läuft weiterhin in WSL2. Der Installer ist nicht signiert, Windows zeigt daher eine SmartScreen-Warnung.
+
 ## API-Key
 Den Key erzeugst du in der [Anthropic Console](https://console.anthropic.com/). Reihenfolge beim Start:
 1. Umgebungsvariable `ANTHROPIC_API_KEY`

@@ -113,3 +113,10 @@ def test_settings_file_is_valid_json(tmp_path):
     store = Store(tmp_path / "cfg")
     store.update_settings({"model": "claude-haiku-5-5"})
     assert json.loads((tmp_path / "cfg" / "settings.json").read_text(encoding="utf-8"))
+
+
+def test_ui_and_icon_resolve_in_source_checkout():
+    from saca_launcher.paths import icon_path, ui_index
+
+    assert ui_index().exists()
+    assert icon_path() is not None
