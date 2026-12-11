@@ -1,0 +1,92 @@
+import pytest
+
+from saca_launcher import wsl
+
+DE_LIST = """  NAME                   ZUSTAND         VERSION
+* Ubuntu-24.04           Running         2
+  docker-desktop         Stopped         2
+  Debian                 Stopped         1
+"""
+
+
+def test_decode_utf16_and_utf8():
+    assert wsl.decode("Hallo".encode("utf-16-le")) == "Hallo"
+    assert wsl.decode("Grüße".encode()) == "Grüße"
+
+
+def test_parse_distro_list_localized_header():
+    distros = wsl.parse_distro_list(DE_LIST)
+    assert [d["name"] for d in distros] == ["Ubuntu-24.04", "docker-desktop", "Debian"]
+    assert distros[0]["default"] and distros[0]["version"] == 2
+    assert distros[2]["version"] == 1
+
+
+def test_usable_distros_exclude_wsl1_and_helper_distros():
+    usable = wsl.usable_distros(wsl.parse_distro_list(DE_LIST))
+    assert [d["name"] for d in usable] == ["Ubuntu-24.04"]
+
+
+def test_choose_distro_prefers_saved_then_default():
+    distros = wsl.parse_distro_list(DE_LIST + "  Ubuntu-22.04   Stopped   2\n")
+    assert wsl.choose_distro(distros, "Ubuntu-22.04") == "Ubuntu-22.04"
+    assert wsl.choose_distro(distros, "gone") == "Ubuntu-24.04"
+    assert wsl.choose_distro([], None) is None
+    only_wsl1 = wsl.parse_distro_list("NAME STATE VERSION\n* Debian Stopped 1\n")
+    assert wsl.choose_distro(only_wsl1, None) is None
+
+
+@pytest.mark.parametrize(
+    ("windows", "expected"),
+    [
+        (r"C:\Users\leon\code", (None, "/mnt/c/Users/leon/code")),
+        (r"F:\Modding\saca", (None, "/mnt/f/Modding/saca")),
+        ("d:\\", (None, "/mnt/d")),
+        (r"\\wsl$\Ubuntu-24.04\home\leon\proj", ("Ubuntu-24.04", "/home/leon/proj")),
+        (r"\\wsl.localhost\Ubuntu\home\x", ("Ubuntu", "/home/x")),
+        (r"\\wsl$\Ubuntu", ("Ubuntu", "/")),
+    ],
+)
+def test_windows_to_wsl_path(windows, expected):
+    assert wsl.windows_to_wsl_path(windows) == expected
+
+
+def test_network_share_is_rejected():
+    with pytest.raises(wsl.WslError):
+        wsl.windows_to_wsl_path(r"\\server\share\x")
+
+
+def test_parse_report_and_python_ok():
+    report = wsl.parse_report("python=3.12\nvenv=1\nnoise line\nsaca=0.1.0\nbwrap_ok=0\n")
+    assert report["python"] == "3.12" and report["saca"] == "0.1.0" and report["bwrap_ok"] == "0"
+    assert wsl.python_ok("3.10") and wsl.python_ok("3.12") and not wsl.python_ok("3.8")
+    assert not wsl.python_ok("")
+
+
+def test_session_env_forwards_only_what_is_set():
+    base = {"PATH": "x", "ANTHROPIC_API_KEY": "old", "WSLENV": "FOO/p:SACA_MODEL"}
+    env = wsl.session_env(base, "sk-ant-api03-" + "a" * 30, "claude-opus-5-5", 3.5)
+    assert env["ANTHROPIC_API_KEY"].startswith("sk-ant-")
+    assert env["SACA_MODEL"] == "claude-opus-5-5" and env["SACA_BUDGET_USD"] == "3.5"
+    assert env["WSLENV"].split(":") == [
+        "FOO/p",
+        "ANTHROPIC_API_KEY",
+        "SACA_MODEL",
+        "SACA_BUDGET_USD",
+    ]
+
+
+def test_session_env_without_key_removes_inherited_key():
+    env = wsl.session_env({"ANTHROPIC_API_KEY": "leaked"}, None, None, None)
+    assert "ANTHROPIC_API_KEY" not in env and env["WSLENV"] == ""
+
+
+def test_saca_argv_quotes_extra_args_and_sets_cwd():
+    argv = wsl.saca_argv("Ubuntu-24.04", "/mnt/c/My Project", ("demo",))
+    assert argv[1:5] == ["-d", "Ubuntu-24.04", "--cd", "/mnt/c/My Project"]
+    assert argv[-3:-1] == ["bash", "-c"]
+    assert argv[-1].endswith('saca" demo') and "TERM=xterm-256color" in argv[-1]
+
+
+def test_install_script_quotes_the_wheel_path():
+    script = wsl.install_saca_script("/mnt/c/Users/a b/saca-0.1.0-py3-none-any.whl")
+    assert "'/mnt/c/Users/a b/saca-0.1.0-py3-none-any.whl'" in script

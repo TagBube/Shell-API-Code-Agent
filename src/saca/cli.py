@@ -11,7 +11,8 @@ from . import __version__
 from .agent import SdkBackend, Session
 from .auth import AuthError, keyring_set, resolve_credentials
 from .commands import CommandContext
-from .config import DEFAULT_MODEL, ConfigError, Store
+from .config import ConfigError, Store, start_budget, start_model
+from .costs import CostTracker
 from .demo import DEMO_CREDENTIALS, DemoBackend, demo_sessions
 from .permissions import PermissionManager, TerminalPrompter, project_files_of_interest
 from .repl import run_repl
@@ -105,12 +106,13 @@ def _run(target: str | None, store: Store) -> int:
         return 1
 
     permissions = PermissionManager(folder, TerminalPrompter(ui))
+    model = start_model()
     backend = SdkBackend(
-        credentials, folder, DEFAULT_MODEL, load_project_settings=trusted, permissions=permissions
+        credentials, folder, model, load_project_settings=trusted, permissions=permissions
     )
-    session = Session(backend, credentials, DEFAULT_MODEL)
+    session = Session(backend, credentials, model, CostTracker(start_budget()))
     ctx = CommandContext(session, ui, folder, credentials.source, trusted, permissions=permissions)
-    ui.banner(folder, DEFAULT_MODEL, credentials.source, trusted)
+    ui.banner(folder, model, credentials.source, trusted)
     return asyncio.run(run_repl(ctx))
 
 
@@ -119,8 +121,9 @@ def _run_demo() -> int:
     ui = Ui()
     folder = Path.cwd()
     permissions = PermissionManager(folder, TerminalPrompter(ui))
-    backend = DemoBackend(permissions, DEFAULT_MODEL)
-    session = Session(backend, DEMO_CREDENTIALS, DEFAULT_MODEL)
+    model = start_model()
+    backend = DemoBackend(permissions, model)
+    session = Session(backend, DEMO_CREDENTIALS, model, CostTracker(start_budget()))
     ctx = CommandContext(
         session,
         ui,
@@ -131,7 +134,7 @@ def _run_demo() -> int:
         demo=True,
         list_sessions=demo_sessions,
     )
-    ui.banner(folder, DEFAULT_MODEL, "demo", True, demo=True)
+    ui.banner(folder, model, "demo", True, demo=True)
     return asyncio.run(run_repl(ctx))
 
 

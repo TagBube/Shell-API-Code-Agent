@@ -29,6 +29,26 @@ def config_dir(environ: Mapping[str, str] | None = None) -> Path:
     return base / "saca"
 
 
+def start_model(environ: Mapping[str, str] | None = None) -> str:
+    """Default model, optionally overridden by SACA_MODEL (short names like "opus" work)."""
+    env = os.environ if environ is None else environ
+    wanted = (env.get("SACA_MODEL") or "").strip().lower()
+    if wanted in MODELS:
+        return wanted
+    matches = [m for m in MODELS if wanted and wanted in m]
+    return matches[0] if len(matches) == 1 else DEFAULT_MODEL
+
+
+def start_budget(environ: Mapping[str, str] | None = None) -> float:
+    """Session budget in USD, optionally overridden by SACA_BUDGET_USD (invalid values ignored)."""
+    env = os.environ if environ is None else environ
+    try:
+        value = float((env.get("SACA_BUDGET_USD") or "").replace(",", "."))
+    except ValueError:
+        return DEFAULT_BUDGET_USD
+    return value if value > 0 else DEFAULT_BUDGET_USD
+
+
 def _read(path: Path, default):
     try:
         return json.loads(path.read_text(encoding="utf-8"))

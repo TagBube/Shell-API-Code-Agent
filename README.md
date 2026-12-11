@@ -7,21 +7,41 @@ Eine Terminal-Oberfläche für das Claude Agent SDK.
 > **Inoffizielles Projekt, nicht von Anthropic entwickelt oder unterstützt.**
 > `saca` ist ein Arbeitsname (Shell API Code Agent) und kann sich noch ändern.
 
-> **Status: Vorabversion 0.0.1.** Alle Funktionen sind mit Fake-Tests und einer Demo geprüft, aber noch nicht mit einem echten API-Key. Der Realtest steht aus ([docs/realtest.md](docs/realtest.md)). Bitte nur mit einem Testordner und kleinem Budget ausprobieren.
+> **Status: Vorabversion 0.1.0.** Alle Funktionen sind mit Fake-Tests und einer Demo geprüft, aber noch nicht mit einem echten API-Key. Der Realtest steht aus ([docs/realtest.md](docs/realtest.md)). Bitte nur mit einem Testordner und kleinem Budget ausprobieren.
+
+<p align="center"><img src="docs/img/projekte.png" alt="Projektübersicht im Launcher" width="780"></p>
 
 Du öffnest einen Projektordner, `CLAUDE.md` wird gelesen, und du arbeitest interaktiv mit dem Modell. Änderungen und Befehle werden vorher abgefragt, Antworten und Tool-Aufrufe erscheinen live, und der Verbrauch ist immer sichtbar.
 
-## Voraussetzungen
+## Windows: Installer (empfohlen)
+Lade aus den [Releases](https://github.com/TagBube/Shell-API-Code-Agent/releases) die Datei `saca-setup-<version>.exe` und führe sie aus. Sie installiert pro Benutzer, ohne Administratorrechte. Windows zeigt eine SmartScreen-Warnung („Weitere Informationen“, „Trotzdem ausführen“), weil der Installer nicht signiert ist.
+
+Beim ersten Start prüft der Assistent, was fehlt, und richtet es mit einem Klick pro Schritt ein: WSL2 (mit Ubuntu, falls noch nicht vorhanden; dafür sind Administratorrechte und ein Neustart nötig), Python, die Sandbox (`bubblewrap`, `socat`) und `saca` selbst. Danach legst du in den Einstellungen deinen API-Schlüssel an und fügst Projekte hinzu.
+
+| Einrichtung | Terminal |
+|---|---|
+| <img src="docs/img/einrichtung.png" alt="Einrichtungs-Assistent"> | <img src="docs/img/terminal.png" alt="Terminal-Tab"> |
+
+Was der Launcher kann:
+- **Projekte:** Ordner hinzufügen, umbenennen, anheften, suchen. `CLAUDE.md` wird erkannt. Jede Sitzung öffnet sich als Tab.
+- **Einstellungen:** mehrere API-Schlüssel als Profile (Windows-Anmeldeinformationsspeicher, nie in Dateien), Modell, Budget, Schriftgröße, WSL-Distribution.
+- **Updates:** „Nach Updates suchen“ nutzt die GitHub-Releases dieses Repos und installiert über denselben Installer.
+
+<p align="center"><img src="docs/img/einstellungen.png" alt="Einstellungen" width="780"></p>
+
+Der Agent läuft aus Sicherheitsgründen weiterhin in einer Linux-Sandbox unter WSL2, der Launcher ist Fenster und Einrichtung. Technik: [docs/architektur.md](docs/architektur.md).
+
+## Voraussetzungen (ohne Launcher)
 - Python 3.10 oder neuer
 - ein **eigener** Anthropic API-Key (kein claude.ai-Login, keine Abo-Limits) und ein Konto mit API-Guthaben
 - Linux oder macOS. Unter Windows nur über **WSL2**.
 - Unter Linux/WSL2: `bubblewrap` und `socat` für die Sandbox
   (`sudo apt-get install bubblewrap socat`)
 
-## Installation und erster Start
-Aus dem Release (empfohlen):
+## Installation und erster Start (Linux, macOS, WSL2 von Hand)
+Aus dem Release:
 ```bash
-pipx install https://github.com/TagBube/Shell-API-Code-Agent/releases/download/v0.0.1/saca-0.0.1-py3-none-any.whl
+pipx install https://github.com/TagBube/Shell-API-Code-Agent/releases/download/v0.1.0/saca-0.1.0-py3-none-any.whl
 ```
 
 Oder aus dem Quellcode:
@@ -84,7 +104,7 @@ Deine Eingaben, gelesene Dateien und Befehlsausgaben werden an die Anthropic API
 Die Nutzung unterliegt Anthropics [Commercial Terms](https://www.anthropic.com/legal/commercial-terms) und der Usage Policy. Du brauchst ein Anthropic-Konto mit API-Zugang. Das Claude Agent SDK und das mitgelieferte CLI sind nicht Teil dieses Repos, sondern werden als Abhängigkeit installiert und stehen unter deren eigenen Bedingungen.
 
 ## Lizenz und Mitmachen
-Eigener Code unter MIT-Lizenz (siehe [LICENSE](LICENSE)). Änderungen bitte über Feature-Branch und Pull Request mit Review, kleine Commits mit Präfix (`feat:`, `fix:`, `docs:`, `test:`, `chore:`). Entwicklung: `pip install -e ".[dev]"`, dann `pytest` und `ruff check .`. Der ursprüngliche Projektauftrag liegt in [docs/projektauftrag.md](docs/projektauftrag.md). Sicherheitslücken bitte gemäß [SECURITY.md](SECURITY.md) melden.
+Eigener Code unter MIT-Lizenz (siehe [LICENSE](LICENSE)); Drittkomponenten des Launchers: [launcher/THIRD_PARTY.md](launcher/THIRD_PARTY.md). Den Installer baust du selbst mit `launcher/packaging/build.ps1` (Windows, Python, Inno Setup). Änderungen bitte über Feature-Branch und Pull Request mit Review, kleine Commits mit Präfix (`feat:`, `fix:`, `docs:`, `test:`, `chore:`). Entwicklung: `pip install -e ".[dev]"`, dann `pytest` und `ruff check .`. Der ursprüngliche Projektauftrag liegt in [docs/projektauftrag.md](docs/projektauftrag.md). Sicherheitslücken bitte gemäß [SECURITY.md](SECURITY.md) melden.
 
 ## Credits und Richtlinien
 `saca` ist ein eigenständiges Projekt und steht in keiner Verbindung zu Anthropic. Es nutzt das Claude Agent SDK und läuft über den API-Key der jeweiligen Person. Powered by Claude.

@@ -1,6 +1,12 @@
 # Changelog
 
 ## [Unreleased]
+
+## [0.1.0] - 2026-12-11
+- feat: Launcher: Updater in den Einstellungen (sucht auf der GitHub-Releases-Seite nach `saca-setup-<version>.exe`, lädt nur von dort, prüft die SHA-256-Prüfsumme sofern GitHub sie liefert, startet den Installer); Credits für die TagBube-Organisation im Über-Tab
+- feat: Windows-Launcher (`launcher/`): eigenes Fenster mit Projekte-Übersicht, Einstellungen mit API-Schlüsselprofilen (Windows-Anmeldeinformationsspeicher), Einrichtungs-Assistent für WSL2 und Terminal-Tabs; Installer `saca-setup-<version>.exe` (Inno Setup, pro Benutzer)
+- feat: Startmodell und Budget über `SACA_MODEL` und `SACA_BUDGET_USD`
+- chore: Version 0.1.0
 - feat: `/compact` und `/resume`, README nach Auftrag (Projektauftrag liegt jetzt in `docs/projektauftrag.md`) (Meilenstein 5)
 - fix: ohne Terminal keine Key- oder Vertrauensabfrage, sondern klare Fehlermeldung
 - feat: Befehle `/help /model /clear /cost /status /budget /exit` mit Vorschlag bei Tippfehlern (Meilenstein 4)

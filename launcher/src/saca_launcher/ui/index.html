@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shell API Code Agent</title>
+  <link rel="stylesheet" href="vendor/xterm.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+    <aside id="rail">
+      <div class="brand">
+        <img src="icon.svg" alt="" width="34" height="34">
+        <div class="brand-text"><strong>saca</strong><span>Shell API Code Agent</span></div>
+      </div>
+      <nav id="nav">
+        <button data-page="projects" class="nav-item"><i data-icon="folder"></i><span>Projekte</span></button>
+        <button data-page="settings" class="nav-item"><i data-icon="gear"></i><span>Einstellungen</span></button>
+        <button data-page="about" class="nav-item"><i data-icon="info"></i><span>Über</span></button>
+      </nav>
+      <div class="rail-foot">
+        <button id="setup-pill" class="pill" title="Einrichtung prüfen"><span class="dot"></span><span id="setup-pill-text">Prüfe …</span></button>
+        <div class="version" id="version"></div>
+      </div>
+    </aside>
+
+    <main id="main">
+      <div id="tabbar">
+        <button class="tab active" data-tab="home"><i data-icon="home"></i><span>Start</span></button>
+        <div id="tabs"></div>
+      </div>
+
+      <section id="view-home" class="view active">
+        <!-- Projekte -->
+        <div id="page-projects" class="page">
+          <header class="page-head">
+            <div>
+              <h1>Projekte</h1>
+              <p class="sub">Wähle ein Projekt und arbeite direkt im Terminal-Agenten.</p>
+            </div>
+            <div class="actions">
+              <button class="btn ghost" id="btn-demo"><i data-icon="play"></i>Demo ansehen</button>
+              <button class="btn primary" id="btn-add-project"><i data-icon="plus"></i>Projekt hinzufügen</button>
+            </div>
+          </header>
+          <div class="toolbar">
+            <div class="search"><i data-icon="search"></i><input id="project-search" type="search" placeholder="Projekte durchsuchen …" autocomplete="off"></div>
+          </div>
+          <div id="project-grid" class="grid"></div>
+          <div id="project-empty" class="empty hidden">
+            <div class="empty-art"><i data-icon="folder"></i></div>
+            <h2>Noch keine Projekte</h2>
+            <p>Füge einen Ordner hinzu, in dem du arbeiten möchtest. Die <code>CLAUDE.md</code> im Ordner wird automatisch gelesen.</p>
+            <button class="btn primary" id="btn-add-project-2"><i data-icon="plus"></i>Projekt hinzufügen</button>
+          </div>
+        </div>
+
+        <!-- Einstellungen -->
+        <div id="page-settings" class="page hidden">
+          <header class="page-head"><div><h1>Einstellungen</h1><p class="sub">Schlüssel, Modell, Budget und Darstellung.</p></div></header>
+
+          <section class="card">
+            <div class="card-head">
+              <div><h2>API-Schlüssel</h2><p class="hint">Gespeichert im Windows-Anmeldeinformationsspeicher, nie in Dateien. Es wird immer der aktive Schlüssel verwendet.</p></div>
+              <button class="btn primary small" id="btn-add-key"><i data-icon="plus"></i>Hinzufügen</button>
+            </div>
+            <div id="key-list" class="rows"></div>
+            <p class="hint"><a href="#" data-url="https://console.anthropic.com/">Schlüssel in der Anthropic Console erstellen</a></p>
+          </section>
+
+          <section class="card">
+            <div class="card-head"><div><h2>Agent</h2><p class="hint">Gilt für neue Sitzungen. Im Terminal kannst du mit <code>/model</code> und <code>/budget</code> jederzeit wechseln.</p></div></div>
+            <div class="form-row">
+              <label for="set-model">Standardmodell</label>
+              <select id="set-model"></select>
+            </div>
+            <div class="form-row">
+              <label for="set-budget">Sitzungsbudget (USD)</label>
+              <div class="inline"><input id="set-budget" type="number" min="0.1" step="0.5"><span class="hint">Warnung bei 80 %, Sperre bei 100 %. Eine Schätzung; verbindlich ist das Ausgabenlimit in der Console.</span></div>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-head"><div><h2>Terminal</h2></div></div>
+            <div class="form-row">
+              <label for="set-font">Schriftgröße</label>
+              <div class="inline"><input id="set-font" type="range" min="10" max="24" step="1"><span id="font-label" class="mono"></span></div>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-head">
+              <div><h2>Linux-Umgebung (WSL2)</h2><p class="hint">Der Agent läuft aus Sicherheitsgründen in einer Linux-Sandbox unter WSL2.</p></div>
+              <button class="btn ghost small" id="btn-open-setup"><i data-icon="wrench"></i>Einrichtung prüfen</button>
+            </div>
+            <div class="form-row">
+              <label for="set-distro">Distribution</label>
+              <select id="set-distro"></select>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-head">
+              <div><h2>Updates</h2><p class="hint" id="update-status">Installierte Version: <span id="update-current"></span></p></div>
+              <button class="btn ghost small" id="btn-update-check"><i data-icon="refresh"></i>Nach Updates suchen</button>
+            </div>
+            <div id="update-box" class="hidden">
+              <div class="row active"><div class="grow"><div class="title" id="update-title"></div><div class="meta" id="update-meta"></div></div>
+                <button class="btn primary small" id="btn-update-install">Herunterladen und installieren</button></div>
+              <div class="progress hidden" id="update-progress"><div class="bar" id="update-bar"></div></div>
+              <pre class="log" id="update-notes"></pre>
+            </div>
+            <p class="hint">Die Suche nutzt die öffentlichen Veröffentlichungen auf GitHub, es werden keine Daten von dir gesendet. Der Installer wird nach dem Download auf seine Prüfsumme kontrolliert, soweit GitHub sie liefert.</p>
+          </section>
+
+          <section class="card">
+            <div class="card-head"><div><h2>Daten und Diagnose</h2></div></div>
+            <div class="actions left">
+              <button class="btn ghost small" id="btn-open-data"><i data-icon="folder"></i>Einstellungsordner öffnen</button>
+              <button class="btn ghost small" id="btn-diagnostics"><i data-icon="copy"></i>Diagnose kopieren</button>
+            </div>
+            <p class="hint">Die Diagnose enthält keine Schlüssel und keine Projektpfade.</p>
+          </section>
+        </div>
+
+        <!-- Über -->
+        <div id="page-about" class="page hidden">
+          <header class="page-head"><div><h1>Über</h1></div></header>
+          <section class="card about">
+            <img src="icon.svg" alt="" width="72" height="72">
+            <div>
+              <h2>Shell API Code Agent <span class="tag" id="about-version"></span></h2>
+              <p>Eine Terminal-Oberfläche für das Claude Agent SDK, mit Launcher für Windows. Du arbeitest über deinen eigenen API-Schlüssel.</p>
+              <p class="notice">Inoffizielles Projekt, nicht von Anthropic entwickelt oder unterstützt.</p>
+            </div>
+          </section>
+          <section class="card">
+            <div class="card-head"><div><h2>Credits und Richtlinien</h2></div></div>
+            <p>Entwickelt von <strong>TagBube</strong> (<a href="#" data-url="https://github.com/TagBube">GitHub-Organisation</a>) als offenes Projekt unter MIT-Lizenz. Mitmachen ist willkommen.</p>
+            <p>Dieses Projekt steht in keiner Verbindung zu Anthropic. Powered by Claude. Claude ist eine Marke von Anthropic.</p>
+            <ul class="links">
+              <li><a href="#" data-url="https://code.claude.com/docs/en/agent-sdk/overview#branding-guidelines">Branding guidelines des Claude Agent SDK</a></li>
+              <li><a href="#" data-url="https://www.anthropic.com/legal/commercial-terms">Commercial Terms</a></li>
+              <li><a href="#" data-url="https://www.anthropic.com/legal/credit-terms">Credit Terms</a></li>
+              <li><a href="#" data-url="https://www.anthropic.com/legal/aup">Usage Policy</a></li>
+              <li><a href="#" data-url="https://github.com/TagBube/Shell-API-Code-Agent">Projekt auf GitHub</a></li>
+            </ul>
+          </section>
+          <section class="card">
+            <div class="card-head"><div><h2>Verwendete Komponenten</h2></div></div>
+            <p class="hint">xterm.js (MIT), pywebview (BSD-3), pywinpty (MIT), keyring (MIT). Das Claude Agent SDK ist nicht Teil dieses Programms, es wird in der Linux-Umgebung installiert und unterliegt den Commercial Terms.</p>
+          </section>
+        </div>
+      </section>
+
+      <section id="view-sessions" class="view"></section>
+    </main>
+  </div>
+
+  <!-- Einrichtung -->
+  <div id="setup" class="overlay hidden">
+    <div class="sheet">
+      <div class="sheet-head">
+        <img src="icon.svg" alt="" width="44" height="44">
+        <div><h1>Einrichtung</h1><p class="sub" id="setup-sub">Ich prüfe, was auf diesem Computer fehlt …</p></div>
+      </div>
+      <ol id="setup-steps" class="steps"></ol>
+      <pre id="setup-log" class="log hidden"></pre>
+      <div class="sheet-foot">
+        <button class="btn ghost" id="setup-later">Später</button>
+        <div class="spacer"></div>
+        <button class="btn ghost" id="setup-recheck"><i data-icon="refresh"></i>Erneut prüfen</button>
+        <button class="btn primary" id="setup-done" disabled>Los geht's</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dialog -->
+  <div id="modal" class="overlay hidden"><div class="dialog" id="dialog"></div></div>
+  <div id="toasts"></div>
+
+  <script src="vendor/xterm.js"></script>
+  <script src="vendor/addon-fit.js"></script>
+  <script src="vendor/addon-web-links.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

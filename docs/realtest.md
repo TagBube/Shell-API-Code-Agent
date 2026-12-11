@@ -37,3 +37,10 @@ Ziel: alles prüfen, was bisher nur mit Fake-Client und Skript getestet ist. Ers
 - Key aus der Shell entfernen (`unset ANTHROPIC_API_KEY`), bei Bedarf in der Console widerrufen.
 - Abweichungen in `docs/entscheidungen.md` festhalten und Fehler als Tests nachbauen.
 - Danach entscheiden: Sandbox-Härtung (`denyRead` für `~/.ssh`, `~/.aws`, `~/.gnupg`, Netzwerk einschränken), siehe `sicherheit.md`.
+
+## Zusätzlich für den Launcher
+- [ ] Schlüsselprofil anlegen, Sitzung öffnen: `env` im Agenten zeigt den Schlüssel nicht
+- [ ] Zwischen zwei Profilen wechseln, neue Sitzung nutzt den aktiven Schlüssel
+- [ ] Projekt auf Windows-Laufwerk und in WSL öffnen, Vertrauensabfrage erscheint
+- [ ] Update: nach öffentlichem Release mit höherer Version „Nach Updates suchen“, Download, Installer startet, Version danach höher
+- [ ] Einrichtung auf einem Rechner ohne WSL (Neustart-Ablauf)
