@@ -11,6 +11,7 @@ import os
 import platform
 import subprocess
 import threading
+import time
 import webbrowser
 from pathlib import Path
 from typing import Any
@@ -40,6 +41,7 @@ class Api:
         self._ready = False
         self._update: dict[str, Any] | None = None
         self._updating = False
+        self._last_failure: dict[str, Any] | None = None
 
     # ------------------------------------------------------------ plumbing
     def attach(self, window: Any) -> None:
@@ -462,10 +464,27 @@ class Api:
             max(rows, 5),
             max(cols, 20),
             on_output=lambda sid, text: self._emit("term", {"id": sid, "data": text}),
-            on_exit=lambda sid, code: self._emit("term_exit", {"id": sid, "code": code}),
+            on_exit=self._session_exit,
         )
         self._sessions[session.id] = session
         return {"ok": True, "session_id": session.id, "title": title}
+
+    def _session_exit(self, sid: str, code: int | None) -> None:
+        session = self._sessions.get(sid)
+        if session is not None:
+            elapsed = time.monotonic() - session.started
+            if elapsed < 30 and code:
+                self._last_failure = {
+                    "code": code,
+                    "hex": f"0x{code & 0xFFFFFFFF:08X}",
+                    "seconds": round(elapsed, 1),
+                    "argv": [
+                        "<Projektordner>" if prev == "--cd" else a
+                        for prev, a in zip(["", *session.argv], session.argv, strict=False)
+                    ],
+                    "output": session.tail[-1500:],
+                }
+        self._emit("term_exit", {"id": sid, "code": code})
 
     def session_input(self, session_id: str, data: str) -> None:
         session = self._sessions.get(session_id)
@@ -561,4 +580,20 @@ class Api:
                 lines.append(f"- {entry['title']}: {entry['status']} ({entry['detail']})")
         except Exception as exc:
             lines.append(f"Prüfung fehlgeschlagen: {type(exc).__name__}")
+        fail = self._last_failure
+        if fail:
+            lines.append(
+                f"Letzter Sitzungsabbruch: Code {fail['code']} ({fail['hex']}), {fail['seconds']} s"
+            )
+            lines.append("Aufruf: " + " ".join(fail["argv"]))
+            lines.append("Ausgabe: " + (fail["output"].strip() or "(keine)"))
+        try:
+            code, out = wsl._run(["--version"], timeout=15)
+            lines.append(
+                "wsl --version: " + " | ".join(out.split()[:12])
+                if code == 0
+                else f"wsl --version: Code {code}"
+            )
+        except Exception:
+            pass
         return "\n".join(lines)

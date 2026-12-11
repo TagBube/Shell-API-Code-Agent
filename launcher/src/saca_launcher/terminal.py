@@ -29,6 +29,9 @@ class PtySession:
         self._on_output = on_output
         self._on_exit = on_exit
         self._closed = False
+        self.tail = ""  # last output, kept for the diagnostics of failed starts
+        self.argv = list(argv)
+        self.started = time.monotonic()
         if spawn is None:
             from winpty import PtyProcess
 
@@ -45,6 +48,7 @@ class PtySession:
                 except EOFError:
                     break
                 if chunk:
+                    self.tail = (self.tail + chunk)[-3000:]
                     self._on_output(self.id, chunk)
                 elif not self._proc.isalive():
                     break

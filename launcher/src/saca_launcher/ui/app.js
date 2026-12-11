@@ -282,6 +282,7 @@ async function startBackend(sess) {
   }
   sess.backendId = res.session_id;
   sess.alive = true;
+  sess.startedAt = Date.now();
   S.byBackend.set(res.session_id, sess);
   $(".state", sess.tab).classList.remove("ended");
   const buffered = S.buffers.get(res.session_id);
@@ -346,10 +347,17 @@ window.sacaEvent = (name, payload) => {
     if (!sess) return;
     sess.alive = false;
     $(".state", sess.tab).classList.add("ended");
+    // WSL may still be booting right after setup: one silent retry for starts that die at once
+    if (payload.code && !sess.retried && Date.now() - sess.startedAt < 8000) {
+      sess.retried = true;
+      setTimeout(() => restartSession(sess), 2500);
+      return;
+    }
     const banner = document.createElement("div");
     banner.className = "ended-banner";
-    banner.innerHTML = `<span>Sitzung beendet${payload.code ? ` (Code ${payload.code})` : ""}.</span><button class="btn primary small">${icon("refresh")}Neu starten</button>`;
-    $("button", banner).onclick = () => restartSession(sess);
+    banner.innerHTML = `<span>Sitzung beendet${payload.code ? ` (Code ${payload.code})` : ""}.</span><button class="btn ghost small diag">${icon("copy")}Diagnose kopieren</button><button class="btn primary small restart2">${icon("refresh")}Neu starten</button>`;
+    $(".restart2", banner).onclick = () => restartSession(sess);
+    $(".diag", banner).onclick = async () => { await api().clipboard_write(await api().diagnostics()); toast("Diagnose kopiert."); };
     $(".term-wrap", sess.node).appendChild(banner);
   } else if (name === "update_progress") {
     const pct = payload.total ? Math.round((payload.done / payload.total) * 100) : 0;

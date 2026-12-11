@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-11
+- feat: Diagnose für Sitzungen, die sofort enden (Exit-Code, Ausgabe, `wsl --version`); Knopf „Diagnose kopieren“ im Ende-Banner; ein stiller zweiter Startversuch, falls WSL noch hochfährt
+
 ## [0.1.2] - 2026-12-11
 - fix: Demo und Sitzungen endeten sofort, wenn `saca` unter einem anderen Linux-Benutzer installiert war als dem späteren Standardbenutzer. Nach der Ubuntu-Installation wird WSL jetzt komplett neu gestartet (`wsl --shutdown`) und der Benutzer geprüft; greift das nicht, zeigt der Assistent „Jetzt neu starten“. Vor jeder Sitzung wird geprüft, ob `saca` in der Distribution vorhanden ist
 - feat: der Neustart-Dialog erscheint nach der WSL-Aktivierung automatisch; das Ende-Banner zeigt den Exit-Code
