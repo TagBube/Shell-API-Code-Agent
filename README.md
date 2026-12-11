@@ -1,9 +1,13 @@
-# saca
+<p align="center"><img src="assets/logo.svg" alt="saca – Powered by Claude" width="420"></p>
+
+# Shell API Code Agent (`saca`)
 
 Eine Terminal-Oberfläche für das Claude Agent SDK. Powered by Claude.
 
 > **Inoffizielles Projekt, nicht von Anthropic entwickelt oder unterstützt.**
 > `saca` ist ein Arbeitsname (Shell API Code Agent) und kann sich noch ändern.
+
+> **Status: Vorabversion 0.0.1.** Alle Funktionen sind mit Fake-Tests und einer Demo geprüft, aber noch nicht mit einem echten API-Key. Der Realtest steht aus ([docs/realtest.md](docs/realtest.md)). Bitte nur mit einem Testordner und kleinem Budget ausprobieren.
 
 Du öffnest einen Projektordner, `CLAUDE.md` wird gelesen, und du arbeitest interaktiv mit dem Modell. Änderungen und Befehle werden vorher abgefragt, Antworten und Tool-Aufrufe erscheinen live, und der Verbrauch ist immer sichtbar.
 
@@ -15,15 +19,21 @@ Du öffnest einen Projektordner, `CLAUDE.md` wird gelesen, und du arbeitest inte
   (`sudo apt-get install bubblewrap socat`)
 
 ## Installation und erster Start
+Aus dem Release (empfohlen):
 ```bash
-git clone <repo-url> saca && cd saca
+pipx install https://github.com/TagBube/Shell-API-Code-Agent/releases/download/v0.0.1/saca-0.0.1-py3-none-any.whl
+```
+
+Oder aus dem Quellcode:
+```bash
+git clone https://github.com/TagBube/Shell-API-Code-Agent.git && cd Shell-API-Code-Agent
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e .
 saca demo        # Oberfläche ohne Key ausprobieren (Skript, kein Netz)
 cd /pfad/zu/deinem/projekt
 saca             # echter Start
 ```
-Beim ersten Öffnen eines Ordners fragt `saca`, ob du ihm vertraust. Erst dann werden `CLAUDE.md` und Projekteinstellungen geladen.
+Unter Windows alles innerhalb von WSL2 ausführen. Beim ersten Öffnen eines Ordners fragt `saca`, ob du ihm vertraust. Erst dann werden `CLAUDE.md` und Projekteinstellungen geladen.
 
 **Projekt-Shortcuts**
 ```bash
