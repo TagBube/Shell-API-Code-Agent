@@ -17,10 +17,14 @@ Copy-Item $wheel.FullName $stage
   --add-data "$(Join-Path $root 'src\saca_launcher\ui');saca_launcher\ui" `
   --add-data "$(Join-Path $repo 'assets\icon.ico');." `
   --add-data "$stage;wheels" `
-  --collect-all webview --collect-submodules keyring.backends `
+  --collect-all webview --collect-all winpty --collect-submodules keyring.backends `
   --distpath (Join-Path $root "build\dist") --workpath (Join-Path $root "build\work") --specpath (Join-Path $root "build") `
   (Join-Path $PSScriptRoot "entry.py")
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller fehlgeschlagen" }
+
+foreach ($need in @("winpty\OpenConsole.exe", "winpty\conpty.dll", "saca_launcher\ui\index.html", "wheels")) {
+  if (-not (Test-Path (Join-Path $root "build\dist\saca-launcher\_internal\$need"))) { throw "Im Paket fehlt: $need" }
+}
 
 $iscc = Join-Path $env:LOCALAPPDATA "Programs\Inno Setup 6\ISCC.exe"
 & $iscc "/DAppVersion=$($wheel.Name -replace '^saca-([^-]+)-.*$','$1')" "/DSourceDir=$(Join-Path $root 'build\dist\saca-launcher')" "/DRepoDir=$repo" (Join-Path $PSScriptRoot "saca.iss")

@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 ## [0.1.3] - 2026-12-11
+- fix: Die gepackte Exe startete keine Terminal-Sitzung (Exit-Code `0xC000013A`), weil `OpenConsole.exe` und `winpty-agent.exe` von pywinpty im Paket fehlten. Der Build nimmt sie jetzt mit auf und prüft das Paket; neuer Selbsttest `saca-launcher.exe --selftest` (schreibt `selftest.txt` im Einstellungsordner)
+- fix: Endet der Prozess, bevor die Oberfläche die Sitzungs-ID kennt, blieb das Terminal leer und ohne Meldung; das Ende wird jetzt nachgeliefert
 - feat: Diagnose für Sitzungen, die sofort enden (Exit-Code, Ausgabe, `wsl --version`); Knopf „Diagnose kopieren“ im Ende-Banner; ein stiller zweiter Startversuch, falls WSL noch hochfährt
 
 ## [0.1.2] - 2026-12-11
