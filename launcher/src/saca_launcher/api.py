@@ -11,6 +11,7 @@ import os
 import platform
 import subprocess
 import threading
+import time
 import webbrowser
 from pathlib import Path
 from typing import Any
@@ -40,6 +41,7 @@ class Api:
         self._ready = False
         self._update: dict[str, Any] | None = None
         self._updating = False
+        self._last_failure: dict[str, Any] | None = None
 
     # ------------------------------------------------------------ plumbing
     def attach(self, window: Any) -> None:
@@ -105,13 +107,22 @@ class Api:
     def setup_check(self) -> dict[str, Any]:
         settings = self._store.settings()
         distros = wsl.list_distros()
-        installed = wsl.wsl_exe() is not None
+        feature_ok = wsl.wsl_works()
+        installed = feature_ok
+        marker = settings.get("reboot_pending")
+        if feature_ok and marker == "wsl":
+            self._store.update_settings({"reboot_pending": False})
+            marker = False
+        pending = marker == "wsl" and not feature_ok
         usable = wsl.usable_distros(distros)
         distro = wsl.choose_distro(distros, settings.get("distro"))
         wheel_ver = wheel_version(bundled_wheel())
+        if marker == "distro" and distro and wsl.login_user(distro) == wsl.DEFAULT_USER:
+            self._store.update_settings({"reboot_pending": False})
+            marker = False
         env: dict[str, Any] | None = None
         env_error = ""
-        if distro:
+        if distro and marker != "distro":
             try:
                 env = wsl.check_environment(distro)
             except wsl.WslError as exc:
@@ -130,20 +141,36 @@ class Api:
                 }
             )
 
-        wsl_detail = (
-            "bereit"
-            if usable
-            else "Keine WSL2-Distribution gefunden. Die Einrichtung kann Ubuntu installieren "
-            "(Administratorrechte und ein Neustart sind nötig)."
-        )
-        item("wsl", "WSL2 ist installiert", installed and bool(usable), wsl_detail, "wsl_install")
-        item(
-            "distro",
-            "Linux-Distribution",
-            bool(distro),
-            distro or "keine verfügbar",
-            None,
-        )
+        if pending:
+            wsl_detail = "Installiert. Windows muss einmal neu starten, danach geht es hier weiter."
+            wsl_action = "reboot"
+        elif feature_ok:
+            wsl_detail = "bereit"
+            wsl_action = None
+        else:
+            wsl_detail = (
+                "WSL2 fehlt. Die Installation braucht Administratorrechte und einen Neustart."
+            )
+            wsl_action = "wsl_install"
+        item("wsl", "WSL2 ist installiert", feature_ok, wsl_detail, wsl_action)
+        if feature_ok or distro:
+            if marker == "distro" and distro:
+                item(
+                    "distro",
+                    "Linux-Distribution",
+                    False,
+                    "Ubuntu ist installiert. Windows muss noch einmal neu starten.",
+                    "reboot",
+                )
+                distro = None  # the later steps would run as the wrong user
+            else:
+                item(
+                    "distro",
+                    "Linux-Distribution",
+                    bool(distro),
+                    distro or "Ubuntu wird heruntergeladen und eingerichtet (einige Minuten).",
+                    "distro_install",
+                )
         if env is not None:
             packages_ok = env["python_ok"] and env["venv"] and env["bwrap"] and env["socat"]
             missing = []
@@ -195,7 +222,7 @@ class Api:
         return self.setup_check()
 
     def setup_run(self, step: str) -> dict[str, Any]:
-        if step not in ("wsl_install", "packages", "saca"):
+        if step not in ("wsl_install", "distro_install", "packages", "saca"):
             return {"started": False, "error": "Unbekannter Schritt."}
         if not self._setup_busy.acquire(blocking=False):
             return {"started": False, "error": "Es läuft bereits ein Schritt."}
@@ -211,6 +238,8 @@ class Api:
             distro = wsl.choose_distro(wsl.list_distros(), self._store.settings().get("distro"))
             if step == "wsl_install":
                 ok = self._install_wsl()
+            elif step == "distro_install":
+                ok = self._install_distro()
             elif step == "packages" and distro:
                 self._log(step, "Installiere Pakete (das kann einige Minuten dauern) …")
                 code = wsl.stream_script(
@@ -239,24 +268,72 @@ class Api:
             self._emit("setup_done", {"step": step, "ok": ok})
 
     def _install_wsl(self) -> bool:
-        self._log("wsl_install", "Starte die WSL-Installation mit Administratorrechten …")
-        self._log("wsl_install", "Bestätige die Windows-Rückfrage. Danach ist ein Neustart nötig.")
+        """Enable the WSL feature (needs admin). A reboot is required afterwards."""
+        step = "wsl_install"
+        self._log(step, "Aktiviere WSL mit Administratorrechten. Bestätige die Windows-Rückfrage …")
+        command = (
+            "$p = Start-Process wsl.exe -ArgumentList '--install','--no-distribution' "
+            "-Verb RunAs -Wait -PassThru; exit $p.ExitCode"
+        )
         try:
-            subprocess.Popen(
-                [
-                    "powershell.exe",
-                    "-NoProfile",
-                    "-Command",
-                    "Start-Process wsl.exe -ArgumentList '--install','-d','Ubuntu' -Verb RunAs",
-                ],
+            proc = subprocess.run(
+                ["powershell.exe", "-NoProfile", "-Command", command],
+                capture_output=True,
+                creationflags=wsl.CREATE_NO_WINDOW,
+                timeout=1800,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            self._log(step, f"Die Installation konnte nicht abgeschlossen werden: {exc}")
+            return False
+        if proc.returncode not in (0, 3010):
+            self._log(step, f"Die Installation wurde abgebrochen (Code {proc.returncode}).")
+            return False
+        if wsl.wsl_works():
+            self._log(step, "WSL ist bereits aktiv, kein Neustart nötig.")
+            return True
+        self._store.update_settings({"reboot_pending": "wsl"})
+        self._log(step, "Fertig. Windows muss jetzt einmal neu starten.")
+        return True
+
+    def _install_distro(self) -> bool:
+        """Install Ubuntu without the interactive first-run and create a normal user."""
+        step = "distro_install"
+        emit = lambda line: self._log(step, line)  # noqa: E731
+        emit("Lade Ubuntu herunter (das kann einige Minuten dauern) …")
+        code = wsl.stream_command(["--install", "-d", wsl.DISTRO_APP, "--no-launch"], emit)
+        if code != 0:
+            emit(f"Der Download ist fehlgeschlagen (Code {code}).")
+            return False
+        emit("Richte Ubuntu ein …")
+        if not wsl.register_distro(emit):
+            emit("Ubuntu ließ sich nicht einrichten. Öffne Ubuntu einmal über das Startmenü.")
+            return False
+        distro = wsl.choose_distro(wsl.list_distros(), None)
+        if not distro:
+            emit("Ubuntu wurde nicht gefunden.")
+            return False
+        code = wsl.stream_script(distro, wsl.FIRST_USER_SCRIPT, emit, user="root")
+        if code != 0:
+            return False
+        wsl.shutdown()  # a changed default user only applies after the VM restarted
+        user = wsl.login_user(distro)
+        if user != wsl.DEFAULT_USER:
+            emit(f"Der Standardbenutzer ist noch '{user or '?'}'. Windows muss neu starten.")
+            self._store.update_settings({"reboot_pending": "distro"})
+            return True
+        self._store.update_settings({"reboot_pending": False})
+        emit("Ubuntu ist bereit.")
+        return True
+
+    def restart_windows(self) -> bool:
+        try:
+            subprocess.run(
+                ["shutdown.exe", "/r", "/t", "30", "/c", "Neustart für die WSL-Einrichtung"],
+                check=True,
                 creationflags=wsl.CREATE_NO_WINDOW,
             )
-        except OSError as exc:
-            self._log("wsl_install", f"Konnte die Installation nicht starten: {exc}")
+        except (OSError, subprocess.CalledProcessError):
             return False
-        self._log(
-            "wsl_install", "Die Installation läuft in einem eigenen Fenster. Starte danach neu."
-        )
         return True
 
     # ------------------------------------------------------------ settings and keys
@@ -347,6 +424,9 @@ class Api:
         distro = wsl.choose_distro(wsl.list_distros(), settings.get("distro"))
         if not distro or not self._ready:
             return {"ok": False, "error": "setup_required"}
+        if not wsl.saca_installed(distro):
+            self._ready = False
+            return {"ok": False, "error": "setup_required"}
         title = "Demo"
         wsl_cwd = "~"
         extra: tuple[str, ...] = ("demo",) if kind == "demo" else ()
@@ -384,10 +464,27 @@ class Api:
             max(rows, 5),
             max(cols, 20),
             on_output=lambda sid, text: self._emit("term", {"id": sid, "data": text}),
-            on_exit=lambda sid, code: self._emit("term_exit", {"id": sid, "code": code}),
+            on_exit=self._session_exit,
         )
         self._sessions[session.id] = session
         return {"ok": True, "session_id": session.id, "title": title}
+
+    def _session_exit(self, sid: str, code: int | None) -> None:
+        session = self._sessions.get(sid)
+        if session is not None:
+            elapsed = time.monotonic() - session.started
+            if elapsed < 30 and code:
+                self._last_failure = {
+                    "code": code,
+                    "hex": f"0x{code & 0xFFFFFFFF:08X}",
+                    "seconds": round(elapsed, 1),
+                    "argv": [
+                        "<Projektordner>" if prev == "--cd" else a
+                        for prev, a in zip(["", *session.argv], session.argv, strict=False)
+                    ],
+                    "output": session.tail[-1500:],
+                }
+        self._emit("term_exit", {"id": sid, "code": code})
 
     def session_input(self, session_id: str, data: str) -> None:
         session = self._sessions.get(session_id)
@@ -483,4 +580,20 @@ class Api:
                 lines.append(f"- {entry['title']}: {entry['status']} ({entry['detail']})")
         except Exception as exc:
             lines.append(f"Prüfung fehlgeschlagen: {type(exc).__name__}")
+        fail = self._last_failure
+        if fail:
+            lines.append(
+                f"Letzter Sitzungsabbruch: Code {fail['code']} ({fail['hex']}), {fail['seconds']} s"
+            )
+            lines.append("Aufruf: " + " ".join(fail["argv"]))
+            lines.append("Ausgabe: " + (fail["output"].strip() or "(keine)"))
+        try:
+            code, out = wsl._run(["--version"], timeout=15)
+            lines.append(
+                "wsl --version: " + " | ".join(out.split()[:12])
+                if code == 0
+                else f"wsl --version: Code {code}"
+            )
+        except Exception:
+            pass
         return "\n".join(lines)

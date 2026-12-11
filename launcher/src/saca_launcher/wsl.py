@@ -56,6 +56,29 @@ def _run(args: list[str], input_text: str | None = None, timeout: float = 60) ->
 
 
 # ---------------------------------------------------------------- distros
+def wsl_works() -> bool:
+    """True when the WSL feature is active (a reboot after enabling it is done)."""
+    if wsl_exe() is None:
+        return False
+    try:
+        code, _ = _run(["--status"], timeout=20)
+    except WslError:
+        return False
+    return code == 0
+
+
+DISTRO_APP = "Ubuntu"
+DEFAULT_USER = "saca"
+
+# Runs as root inside a fresh distro: creates a normal user and makes it the default.
+FIRST_USER_SCRIPT = f"""set -e
+id -u {DEFAULT_USER} >/dev/null 2>&1 || useradd -m -s /bin/bash {DEFAULT_USER}
+passwd -d {DEFAULT_USER} >/dev/null 2>&1 || true
+printf '[user]\\ndefault={DEFAULT_USER}\\n' > /etc/wsl.conf
+echo "Benutzer {DEFAULT_USER} ist eingerichtet."
+"""
+
+
 def parse_distro_list(text: str) -> list[dict[str, Any]]:
     """Parse `wsl -l -v` (works for localized headers: the first line is skipped)."""
     distros: list[dict[str, Any]] = []
@@ -260,3 +283,71 @@ def session_env(
     existing = [n for n in env.get("WSLENV", "").split(":") if n and n not in SESSION_ENV_NAMES]
     env["WSLENV"] = ":".join([*existing, *forwarded])
     return env
+
+
+def stream_command(args: list[str], on_line: Callable[[str], None]) -> int:
+    """Run `wsl.exe <args>` and report its (UTF-16) output line by line."""
+    exe = wsl_exe()
+    if exe is None:
+        raise WslError("WSL ist nicht installiert.")
+    proc = subprocess.run(
+        [exe, *args], capture_output=True, timeout=1800, creationflags=CREATE_NO_WINDOW
+    )
+    for line in (decode(proc.stdout) + decode(proc.stderr)).splitlines():
+        if line.strip():
+            on_line(line.rstrip())
+    return proc.returncode
+
+
+def register_distro(on_line: Callable[[str], None]) -> bool:
+    """Complete the installation of the downloaded Ubuntu app without asking for a user."""
+    for launcher in ("ubuntu.exe", "ubuntu2404.exe", "ubuntu2204.exe", "ubuntu"):
+        path = shutil.which(launcher)
+        if not path:
+            continue
+        try:
+            proc = subprocess.run(
+                [path, "install", "--root"],
+                capture_output=True,
+                timeout=900,
+                creationflags=CREATE_NO_WINDOW,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        for line in (decode(proc.stdout) + decode(proc.stderr)).splitlines():
+            if line.strip():
+                on_line(line.rstrip())
+        if proc.returncode == 0 or choose_distro(list_distros(), None):
+            return True
+    return bool(choose_distro(list_distros(), None))
+
+
+def shutdown() -> None:
+    """Stop the WSL VM completely (needed for a changed default user in /etc/wsl.conf)."""
+    try:
+        _run(["--shutdown"], timeout=60)
+    except WslError:
+        pass
+
+
+def login_user(distro: str) -> str:
+    try:
+        code, out = _run(["-d", distro, "--", "whoami"], timeout=60)
+    except WslError:
+        return ""
+    return out.strip().splitlines()[-1].strip() if code == 0 and out.strip() else ""
+
+
+def saca_installed(distro: str) -> bool:
+    try:
+        code, _ = run_script(distro, f'test -x "{SACA_VENV}/bin/saca"', timeout=60)
+    except WslError:
+        return False
+    return code == 0
+
+
+def terminate(distro: str) -> None:
+    try:
+        _run(["--terminate", distro], timeout=30)
+    except WslError:
+        pass

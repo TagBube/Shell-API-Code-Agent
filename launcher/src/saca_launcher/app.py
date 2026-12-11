@@ -19,11 +19,48 @@ def build_url() -> str:
     return ui_index().as_uri()
 
 
+def selftest() -> int:
+    """Start the demo terminal without a window; the result goes to selftest.txt (diagnostics)."""
+    import time
+
+    from . import wsl
+    from .terminal import PtySession
+
+    result = data_dir() / "selftest.txt"
+    result.parent.mkdir(parents=True, exist_ok=True)
+    exits: list[tuple[str, int | None]] = []
+    distro = wsl.choose_distro(wsl.list_distros(), None) or "?"
+    argv = wsl.saca_argv(distro, "~", ("demo",))
+    session = PtySession(
+        argv,
+        wsl.session_env(dict(os.environ), None, None, None),
+        30,
+        100,
+        on_output=lambda sid, text: None,
+        on_exit=lambda sid, code: exits.append((sid, code)),
+    )
+    time.sleep(10)
+    lines = [
+        f"argv: {argv}",
+        f"exit: {exits or 'läuft noch'}",
+        f"seconds: {time.monotonic() - session.started:.1f}",
+        "output:",
+        session.tail or "(keine)",
+    ]
+    session.close()
+    result.write_text("\n".join(lines), encoding="utf-8")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="saca-launcher")
     parser.add_argument("--page", choices=["projects", "settings", "setup", "about"])
     parser.add_argument("--debug", action="store_true", help="enable the web inspector")
+    parser.add_argument("--selftest", action="store_true", help="start the demo session headless")
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
+
+    if args.selftest:
+        return selftest()
 
     import webview
 

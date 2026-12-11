@@ -22,6 +22,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "active_key": None,  # id of the key profile used for new sessions
     "keys": [],  # [{id, name, last4, created}] - the keys themselves live in Credential Manager
     "setup_done": False,
+    "reboot_pending": False,
 }
 
 
@@ -59,7 +60,7 @@ class Store:
         return merged
 
     def update_settings(self, changes: dict[str, Any]) -> dict[str, Any]:
-        allowed = {"distro", "model", "budget", "font_size", "setup_done"}
+        allowed = {"distro", "model", "budget", "font_size", "setup_done", "reboot_pending"}
         current = self.settings()
         for key, value in changes.items():
             if key not in allowed:

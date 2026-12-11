@@ -7,7 +7,7 @@ Eine Terminal-Oberfläche für das Claude Agent SDK.
 > **Inoffizielles Projekt, nicht von Anthropic entwickelt oder unterstützt.**
 > `saca` ist ein Arbeitsname (Shell API Code Agent) und kann sich noch ändern.
 
-> **Status: Vorabversion 0.1.0.** Alle Funktionen sind mit Fake-Tests und einer Demo geprüft, aber noch nicht mit einem echten API-Key. Der Realtest steht aus ([docs/realtest.md](docs/realtest.md)). Bitte nur mit einem Testordner und kleinem Budget ausprobieren.
+> **Status: Vorabversion 0.1.3.** Alle Funktionen sind mit Fake-Tests und einer Demo geprüft, aber noch nicht mit einem echten API-Key. Der Realtest steht aus ([docs/realtest.md](docs/realtest.md)). Bitte nur mit einem Testordner und kleinem Budget ausprobieren.
 
 <p align="center"><img src="docs/img/projekte.png" alt="Projektübersicht im Launcher" width="780"></p>
 
@@ -41,7 +41,7 @@ Der Agent läuft aus Sicherheitsgründen weiterhin in einer Linux-Sandbox unter 
 ## Installation und erster Start (Linux, macOS, WSL2 von Hand)
 Aus dem Release:
 ```bash
-pipx install https://github.com/TagBube/Shell-API-Code-Agent/releases/download/v0.1.0/saca-0.1.0-py3-none-any.whl
+pipx install https://github.com/TagBube/Shell-API-Code-Agent/releases/download/v0.1.3/saca-0.1.3-py3-none-any.whl
 ```
 
 Oder aus dem Quellcode:

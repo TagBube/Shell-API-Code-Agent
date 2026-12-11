@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-11
+- fix: Die gepackte Exe startete keine Terminal-Sitzung (Exit-Code `0xC000013A`), weil `OpenConsole.exe` und `winpty-agent.exe` von pywinpty im Paket fehlten. Der Build nimmt sie jetzt mit auf und prüft das Paket; neuer Selbsttest `saca-launcher.exe --selftest` (schreibt `selftest.txt` im Einstellungsordner)
+- fix: Endet der Prozess, bevor die Oberfläche die Sitzungs-ID kennt, blieb das Terminal leer und ohne Meldung; das Ende wird jetzt nachgeliefert
+- feat: Diagnose für Sitzungen, die sofort enden (Exit-Code, Ausgabe, `wsl --version`); Knopf „Diagnose kopieren“ im Ende-Banner; ein stiller zweiter Startversuch, falls WSL noch hochfährt
+
+## [0.1.2] - 2026-12-11
+- fix: Demo und Sitzungen endeten sofort, wenn `saca` unter einem anderen Linux-Benutzer installiert war als dem späteren Standardbenutzer. Nach der Ubuntu-Installation wird WSL jetzt komplett neu gestartet (`wsl --shutdown`) und der Benutzer geprüft; greift das nicht, zeigt der Assistent „Jetzt neu starten“. Vor jeder Sitzung wird geprüft, ob `saca` in der Distribution vorhanden ist
+- feat: der Neustart-Dialog erscheint nach der WSL-Aktivierung automatisch; das Ende-Banner zeigt den Exit-Code
+
+## [0.1.1] - 2026-12-11
+- fix: Launcher-Einrichtung auf frischem Windows: WSL-Feature, Neustart (Knopf „Jetzt neu starten“) und Ubuntu-Installation sind getrennte Schritte; nach dem Neustart geht es bei der Distribution weiter, statt wieder „WSL installieren“ zu zeigen. Ubuntu wird ohne interaktive Benutzerabfrage eingerichtet (Benutzer `saca`)
+
 ## [0.1.0] - 2026-12-11
 - feat: Launcher: Updater in den Einstellungen (sucht auf der GitHub-Releases-Seite nach `saca-setup-<version>.exe`, lädt nur von dort, prüft die SHA-256-Prüfsumme sofern GitHub sie liefert, startet den Installer); Credits für die TagBube-Organisation im Über-Tab
 - feat: Windows-Launcher (`launcher/`): eigenes Fenster mit Projekte-Übersicht, Einstellungen mit API-Schlüsselprofilen (Windows-Anmeldeinformationsspeicher), Einrichtungs-Assistent für WSL2 und Terminal-Tabs; Installer `saca-setup-<version>.exe` (Inno Setup, pro Benutzer)
