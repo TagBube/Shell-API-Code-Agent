@@ -1,0 +1,150 @@
+"""Launcher settings and project list (JSON in the per-user folder, no secrets)."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import time
+import uuid
+from pathlib import Path
+from typing import Any
+
+from .paths import data_dir
+
+MODELS = ("claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5")
+
+DEFAULT_SETTINGS: dict[str, Any] = {
+    "distro": None,
+    "model": "claude-sonnet-5-5",
+    "budget": 2.0,
+    "font_size": 14,
+    "active_key": None,  # id of the key profile used for new sessions
+    "keys": [],  # [{id, name, last4, created}] - the keys themselves live in Credential Manager
+    "setup_done": False,
+}
+
+
+class StoreError(Exception):
+    pass
+
+
+def normalize_path(path: str | Path) -> str:
+    return os.path.normcase(os.path.normpath(str(path)))
+
+
+def _atomic_write(path: Path, data: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(path)
+
+
+def _read(path: Path, default: Any) -> Any:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (FileNotFoundError, json.JSONDecodeError, OSError):
+        return default
+
+
+class Store:
+    def __init__(self, directory: Path | None = None) -> None:
+        self.dir = directory or data_dir()
+
+    # ---- settings
+    def settings(self) -> dict[str, Any]:
+        data = _read(self.dir / "settings.json", {})
+        merged = {**DEFAULT_SETTINGS, **(data if isinstance(data, dict) else {})}
+        merged["keys"] = list(merged.get("keys") or [])
+        return merged
+
+    def update_settings(self, changes: dict[str, Any]) -> dict[str, Any]:
+        allowed = {"distro", "model", "budget", "font_size", "setup_done"}
+        current = self.settings()
+        for key, value in changes.items():
+            if key not in allowed:
+                continue
+            if key == "model" and value not in MODELS:
+                raise StoreError("Unbekanntes Modell.")
+            if key == "budget":
+                try:
+                    value = float(str(value).replace(",", "."))
+                except ValueError as exc:
+                    raise StoreError("Das Budget muss eine Zahl sein.") from exc
+                if value <= 0:
+                    raise StoreError("Das Budget muss größer als 0 sein.")
+            if key == "font_size":
+                value = max(10, min(24, int(value)))
+            current[key] = value
+        _atomic_write(self.dir / "settings.json", current)
+        return current
+
+    def save_keys(self, keys: list[dict[str, Any]], active: str | None) -> None:
+        current = self.settings()
+        current["keys"] = keys
+        current["active_key"] = active
+        _atomic_write(self.dir / "settings.json", current)
+
+    # ---- projects
+    def projects(self) -> list[dict[str, Any]]:
+        data = _read(self.dir / "projects.json", [])
+        return data if isinstance(data, list) else []
+
+    def _save_projects(self, projects: list[dict[str, Any]]) -> None:
+        _atomic_write(self.dir / "projects.json", projects)
+
+    def add_project(self, path: str | Path, name: str | None = None) -> dict[str, Any]:
+        folder = Path(path)
+        if not folder.is_dir():
+            raise StoreError(f"Ordner existiert nicht: {folder}")
+        projects = self.projects()
+        norm = normalize_path(folder)
+        for existing in projects:
+            if normalize_path(existing["path"]) == norm:
+                return existing
+        project = {
+            "id": uuid.uuid4().hex[:10],
+            "name": clean_name(name or folder.name or str(folder)),
+            "path": str(folder),
+            "last_opened": None,
+            "pinned": False,
+            "added": int(time.time()),
+        }
+        projects.append(project)
+        self._save_projects(projects)
+        return project
+
+    def _modify(self, project_id: str, fn) -> dict[str, Any]:
+        projects = self.projects()
+        for project in projects:
+            if project["id"] == project_id:
+                fn(project)
+                self._save_projects(projects)
+                return project
+        raise StoreError("Projekt nicht gefunden.")
+
+    def rename_project(self, project_id: str, name: str) -> dict[str, Any]:
+        cleaned = clean_name(name)
+        if not cleaned:
+            raise StoreError("Der Name darf nicht leer sein.")
+        return self._modify(project_id, lambda p: p.update(name=cleaned))
+
+    def pin_project(self, project_id: str, pinned: bool) -> dict[str, Any]:
+        return self._modify(project_id, lambda p: p.update(pinned=bool(pinned)))
+
+    def touch_project(self, project_id: str) -> dict[str, Any]:
+        return self._modify(project_id, lambda p: p.update(last_opened=int(time.time())))
+
+    def remove_project(self, project_id: str) -> None:
+        projects = self.projects()
+        kept = [p for p in projects if p["id"] != project_id]
+        if len(kept) == len(projects):
+            raise StoreError("Projekt nicht gefunden.")
+        self._save_projects(kept)
+
+    def get_project(self, project_id: str) -> dict[str, Any] | None:
+        return next((p for p in self.projects() if p["id"] == project_id), None)
+
+
+def clean_name(name: str) -> str:
+    return re.sub(r"\s+", " ", name).strip()[:60]

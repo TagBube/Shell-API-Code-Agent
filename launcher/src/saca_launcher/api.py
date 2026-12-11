@@ -1,0 +1,439 @@
+"""Bridge between the web UI and the Python side (exposed to JavaScript by pywebview).
+
+Every public method is callable from JS as `pywebview.api.<name>(...)`. Return values are
+JSON. Secrets never leave this module: keys are only handed to the terminal process.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import platform
+import subprocess
+import threading
+import webbrowser
+from pathlib import Path
+from typing import Any
+
+from . import APP_NAME, __version__, keystore, wsl
+from .paths import bundled_wheel, data_dir, wheel_version
+from .store import MODELS, Store, StoreError
+from .terminal import PtySession
+from .winui import clipboard_get, clipboard_set
+
+ALLOWED_URL_PREFIXES = (
+    "https://code.claude.com/",
+    "https://www.anthropic.com/",
+    "https://console.anthropic.com/",
+    "https://github.com/TagBube/",
+)
+HUES = 6  # number of avatar colours in the UI
+
+
+class Api:
+    def __init__(self, store: Store | None = None) -> None:
+        self.initial_page: str | None = None
+        self._store = store or Store()
+        self._window: Any = None
+        self._sessions: dict[str, PtySession] = {}
+        self._setup_busy = threading.Lock()
+        self._ready = False
+
+    # ------------------------------------------------------------ plumbing
+    def attach(self, window: Any) -> None:
+        self._window = window
+
+    def _emit(self, name: str, payload: Any) -> None:
+        if self._window is None:
+            return
+        try:
+            self._window.evaluate_js(
+                f"window.sacaEvent && window.sacaEvent({json.dumps(name)}, {json.dumps(payload)})"
+            )
+        except Exception:
+            pass  # window already closing
+
+    def shutdown(self) -> None:
+        for session in list(self._sessions.values()):
+            session.close()
+        self._sessions.clear()
+
+    def open_session_count(self) -> int:
+        return sum(1 for s in self._sessions.values() if s.alive)
+
+    # ------------------------------------------------------------ state
+    def start_page(self) -> str:
+        return self.initial_page or "projects"
+
+    def state(self) -> dict[str, Any]:
+        settings = self._store.settings()
+        keys = settings.pop("keys")
+        active = settings.get("active_key")
+        projects = [self._project_view(p) for p in self._store.projects()]
+        projects.sort(key=lambda p: (not p["pinned"], -(p["last_opened"] or 0), p["name"].lower()))
+        return {
+            "version": __version__,
+            "app_name": APP_NAME,
+            "settings": settings,
+            "models": list(MODELS),
+            "keys": [{**k, "active": k["id"] == active} for k in keys],
+            "projects": projects,
+            "wheel_version": wheel_version(bundled_wheel()),
+            "data_dir": str(data_dir()),
+        }
+
+    def _project_view(self, project: dict[str, Any]) -> dict[str, Any]:
+        folder = Path(project["path"])
+        exists = folder.is_dir()
+        try:
+            _, linux_path = wsl.windows_to_wsl_path(project["path"])
+            location = "windows" if wsl.is_on_windows_drive(linux_path) else "wsl"
+        except wsl.WslError:
+            linux_path, location = "", "unsupported"
+        return {
+            **project,
+            "exists": exists,
+            "has_claude_md": exists and (folder / "CLAUDE.md").is_file(),
+            "wsl_path": linux_path,
+            "location": location,
+            "hue": sum(map(ord, project["id"])) % HUES,
+        }
+
+    # ------------------------------------------------------------ setup
+    def setup_check(self) -> dict[str, Any]:
+        settings = self._store.settings()
+        distros = wsl.list_distros()
+        installed = wsl.wsl_exe() is not None
+        usable = wsl.usable_distros(distros)
+        distro = wsl.choose_distro(distros, settings.get("distro"))
+        wheel_ver = wheel_version(bundled_wheel())
+        env: dict[str, Any] | None = None
+        env_error = ""
+        if distro:
+            try:
+                env = wsl.check_environment(distro)
+            except wsl.WslError as exc:
+                env_error = str(exc)
+
+        items: list[dict[str, Any]] = []
+
+        def item(item_id: str, title: str, ok: bool, detail: str, action: str | None = None):
+            items.append(
+                {
+                    "id": item_id,
+                    "title": title,
+                    "status": "ok" if ok else "todo",
+                    "detail": detail,
+                    "action": None if ok else action,
+                }
+            )
+
+        wsl_detail = (
+            "bereit"
+            if usable
+            else "Keine WSL2-Distribution gefunden. Die Einrichtung kann Ubuntu installieren "
+            "(Administratorrechte und ein Neustart sind nötig)."
+        )
+        item("wsl", "WSL2 ist installiert", installed and bool(usable), wsl_detail, "wsl_install")
+        item(
+            "distro",
+            "Linux-Distribution",
+            bool(distro),
+            distro or "keine verfügbar",
+            None,
+        )
+        if env is not None:
+            packages_ok = env["python_ok"] and env["venv"] and env["bwrap"] and env["socat"]
+            missing = []
+            if not env["python_ok"]:
+                missing.append("Python 3.10+")
+            if not env["venv"]:
+                missing.append("python3-venv")
+            if not env["bwrap"]:
+                missing.append("bubblewrap (Sandbox)")
+            if not env["socat"]:
+                missing.append("socat")
+            item(
+                "packages",
+                "Sandbox und Python",
+                packages_ok,
+                f"Python {env['python']}, Sandbox aktiv"
+                if packages_ok
+                else "Es fehlt: " + ", ".join(missing),
+                "packages" if env["apt"] else None,
+            )
+            installed_ver = env["saca"]
+            saca_ok = bool(installed_ver) and (wheel_ver is None or installed_ver == wheel_ver)
+            if not installed_ver:
+                detail = "noch nicht installiert"
+            elif saca_ok:
+                detail = f"Version {installed_ver}"
+            else:
+                detail = f"Update von {installed_ver} auf {wheel_ver}"
+            item("saca", "saca im Linux-Teil", saca_ok, detail, "saca" if wheel_ver else None)
+        elif distro:
+            item("packages", "Sandbox und Python", False, env_error or "nicht prüfbar", None)
+
+        ready = all(i["status"] == "ok" for i in items) and bool(items)
+        self._ready = ready
+        if distro and distro != settings.get("distro"):
+            self._store.update_settings({"distro": distro})
+        return {
+            "wsl_installed": installed,
+            "distros": [d["name"] for d in usable],
+            "distro": distro,
+            "items": items,
+            "ready": ready,
+            "has_key": bool(self._store.settings()["keys"]),
+            "wheel_version": wheel_ver,
+        }
+
+    def set_distro(self, name: str) -> dict[str, Any]:
+        self._store.update_settings({"distro": name})
+        return self.setup_check()
+
+    def setup_run(self, step: str) -> dict[str, Any]:
+        if step not in ("wsl_install", "packages", "saca"):
+            return {"started": False, "error": "Unbekannter Schritt."}
+        if not self._setup_busy.acquire(blocking=False):
+            return {"started": False, "error": "Es läuft bereits ein Schritt."}
+        threading.Thread(target=self._setup_worker, args=(step,), daemon=True).start()
+        return {"started": True}
+
+    def _log(self, step: str, line: str) -> None:
+        self._emit("setup_log", {"step": step, "line": line})
+
+    def _setup_worker(self, step: str) -> None:
+        ok = False
+        try:
+            distro = wsl.choose_distro(wsl.list_distros(), self._store.settings().get("distro"))
+            if step == "wsl_install":
+                ok = self._install_wsl()
+            elif step == "packages" and distro:
+                self._log(step, "Installiere Pakete (das kann einige Minuten dauern) …")
+                code = wsl.stream_script(
+                    distro, wsl.PACKAGES_SCRIPT, lambda line: self._log(step, line), user="root"
+                )
+                ok = code == 0
+            elif step == "saca" and distro:
+                wheel = bundled_wheel()
+                if wheel is None:
+                    self._log(step, "Das mitgelieferte saca-Paket wurde nicht gefunden.")
+                else:
+                    _, linux_wheel = wsl.windows_to_wsl_path(str(wheel))
+                    self._log(step, f"Installiere {wheel.name} …")
+                    code = wsl.stream_script(
+                        distro,
+                        wsl.install_saca_script(linux_wheel),
+                        lambda line: self._log(step, line),
+                    )
+                    ok = code == 0
+            else:
+                self._log(step, "Keine Linux-Distribution verfügbar.")
+        except Exception as exc:  # report instead of dying silently in a thread
+            self._log(step, f"Fehler: {type(exc).__name__}: {exc}")
+        finally:
+            self._setup_busy.release()
+            self._emit("setup_done", {"step": step, "ok": ok})
+
+    def _install_wsl(self) -> bool:
+        self._log("wsl_install", "Starte die WSL-Installation mit Administratorrechten …")
+        self._log("wsl_install", "Bestätige die Windows-Rückfrage. Danach ist ein Neustart nötig.")
+        try:
+            subprocess.Popen(
+                [
+                    "powershell.exe",
+                    "-NoProfile",
+                    "-Command",
+                    "Start-Process wsl.exe -ArgumentList '--install','-d','Ubuntu' -Verb RunAs",
+                ],
+                creationflags=wsl.CREATE_NO_WINDOW,
+            )
+        except OSError as exc:
+            self._log("wsl_install", f"Konnte die Installation nicht starten: {exc}")
+            return False
+        self._log(
+            "wsl_install", "Die Installation läuft in einem eigenen Fenster. Starte danach neu."
+        )
+        return True
+
+    # ------------------------------------------------------------ settings and keys
+    def settings_update(self, changes: dict[str, Any]) -> dict[str, Any]:
+        try:
+            self._store.update_settings(changes)
+            return {"ok": True, **self.state()}
+        except StoreError as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def key_add(self, name: str, key: str) -> dict[str, Any]:
+        try:
+            profile = keystore.create_profile(name, key)
+        except keystore.KeyError_ as exc:
+            return {"ok": False, "error": str(exc)}
+        settings = self._store.settings()
+        keys = [*settings["keys"], profile]
+        active = settings["active_key"] or profile["id"]
+        self._store.save_keys(keys, active)
+        return {"ok": True, **self.state()}
+
+    def key_activate(self, key_id: str) -> dict[str, Any]:
+        settings = self._store.settings()
+        if key_id in {k["id"] for k in settings["keys"]}:
+            self._store.save_keys(settings["keys"], key_id)
+        return self.state()
+
+    def key_remove(self, key_id: str) -> dict[str, Any]:
+        settings = self._store.settings()
+        keystore.delete_key(key_id)
+        keys = [k for k in settings["keys"] if k["id"] != key_id]
+        active = settings["active_key"]
+        if active == key_id:
+            active = keys[0]["id"] if keys else None
+        self._store.save_keys(keys, active)
+        return self.state()
+
+    # ------------------------------------------------------------ projects
+    def project_pick(self) -> dict[str, Any]:
+        import webview
+
+        if self._window is None:
+            return {"ok": False, "error": "Kein Fenster."}
+        chosen = self._window.create_file_dialog(webview.FOLDER_DIALOG)
+        if not chosen:
+            return {"ok": False, "cancelled": True}
+        return self.project_add(chosen[0])
+
+    def project_add(self, path: str, name: str | None = None) -> dict[str, Any]:
+        try:
+            wsl.windows_to_wsl_path(path)
+            project = self._store.add_project(path, name)
+        except (StoreError, wsl.WslError) as exc:
+            return {"ok": False, "error": str(exc)}
+        return {"ok": True, "project_id": project["id"], **self.state()}
+
+    def project_rename(self, project_id: str, name: str) -> dict[str, Any]:
+        try:
+            self._store.rename_project(project_id, name)
+        except StoreError as exc:
+            return {"ok": False, "error": str(exc)}
+        return {"ok": True, **self.state()}
+
+    def project_pin(self, project_id: str, pinned: bool) -> dict[str, Any]:
+        try:
+            self._store.pin_project(project_id, pinned)
+        except StoreError:
+            pass
+        return self.state()
+
+    def project_remove(self, project_id: str) -> dict[str, Any]:
+        try:
+            self._store.remove_project(project_id)
+        except StoreError:
+            pass
+        return self.state()
+
+    def project_reveal(self, project_id: str) -> None:
+        project = self._store.get_project(project_id)
+        if project and Path(project["path"]).is_dir():
+            os.startfile(project["path"])  # type: ignore[attr-defined]  # Windows only
+
+    # ------------------------------------------------------------ terminal sessions
+    def session_start(
+        self, project_id: str | None, rows: int, cols: int, kind: str = "saca"
+    ) -> dict[str, Any]:
+        settings = self._store.settings()
+        distro = wsl.choose_distro(wsl.list_distros(), settings.get("distro"))
+        if not distro or not self._ready:
+            return {"ok": False, "error": "setup_required"}
+        title = "Demo"
+        wsl_cwd = "~"
+        extra: tuple[str, ...] = ("demo",) if kind == "demo" else ()
+        if kind != "demo":
+            project = self._store.get_project(project_id or "")
+            if not project or not Path(project["path"]).is_dir():
+                return {"ok": False, "error": "Der Projektordner existiert nicht mehr."}
+            try:
+                unc_distro, wsl_cwd = wsl.windows_to_wsl_path(project["path"])
+            except wsl.WslError as exc:
+                return {"ok": False, "error": str(exc)}
+            distro = unc_distro or distro
+            title = project["name"]
+            self._store.touch_project(project["id"])
+
+        key = None
+        if kind != "demo" and settings.get("active_key"):
+            key = keystore.get_key(settings["active_key"])
+            if key is None:
+                return {
+                    "ok": False,
+                    "error": "Der gespeicherte Schlüssel ist nicht mehr lesbar. "
+                    "Bitte in den Einstellungen neu hinterlegen.",
+                }
+        env = wsl.session_env(
+            dict(os.environ),
+            key,
+            settings.get("model"),
+            settings.get("budget"),
+        )
+        argv = wsl.saca_argv(distro, wsl_cwd, extra)
+        session = PtySession(
+            argv,
+            env,
+            max(rows, 5),
+            max(cols, 20),
+            on_output=lambda sid, text: self._emit("term", {"id": sid, "data": text}),
+            on_exit=lambda sid, code: self._emit("term_exit", {"id": sid, "code": code}),
+        )
+        self._sessions[session.id] = session
+        return {"ok": True, "session_id": session.id, "title": title}
+
+    def session_input(self, session_id: str, data: str) -> None:
+        session = self._sessions.get(session_id)
+        if session:
+            session.write(data)
+
+    def session_resize(self, session_id: str, rows: int, cols: int) -> None:
+        session = self._sessions.get(session_id)
+        if session:
+            session.resize(rows, cols)
+
+    def session_close(self, session_id: str) -> None:
+        session = self._sessions.pop(session_id, None)
+        if session:
+            session.close()
+
+    # ------------------------------------------------------------ utilities
+    def clipboard_read(self) -> str:
+        return clipboard_get()
+
+    def clipboard_write(self, text: str) -> bool:
+        return clipboard_set(text)
+
+    def open_url(self, url: str) -> bool:
+        if url.startswith(ALLOWED_URL_PREFIXES):
+            webbrowser.open(url)
+            return True
+        return False
+
+    def open_data_dir(self) -> None:
+        folder = data_dir()
+        folder.mkdir(parents=True, exist_ok=True)
+        os.startfile(str(folder))  # type: ignore[attr-defined]
+
+    def diagnostics(self) -> str:
+        """Plain text for bug reports. Contains no keys and no project paths."""
+        lines = [
+            f"{APP_NAME} Launcher {__version__}",
+            f"saca-Paket im Launcher: {wheel_version(bundled_wheel())}",
+            f"Windows: {platform.platform()}",
+            f"Python: {platform.python_version()}",
+            f"Offene Sitzungen: {self.open_session_count()}",
+        ]
+        try:
+            check = self.setup_check()
+            lines.append(f"WSL-Distribution: {check['distro']}")
+            for entry in check["items"]:
+                lines.append(f"- {entry['title']}: {entry['status']} ({entry['detail']})")
+        except Exception as exc:
+            lines.append(f"Prüfung fehlgeschlagen: {type(exc).__name__}")
+        return "\n".join(lines)

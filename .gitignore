@@ -12,3 +12,8 @@ build/
 logs/
 sessions/
 .saca/
+
+# launcher build output
+launcher/build/
+launcher/*.spec.bak
+installer/Output/
