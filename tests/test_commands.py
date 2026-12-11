@@ -201,9 +201,16 @@ async def test_status_shows_login_and_budget(tmp_path):
     await run(ctx.session)
     await dispatch("/status", ctx)
     out = buf.getvalue()
-    for expected in ("Ordner", "Modell", "ANTHROPIC_API_KEY", "Quelle: env", "Budget", "sess-1"):
+    for expected in ("Ordner", "Modell", "API-Key", "Quelle: env", "Budget", "sess-1"):
         assert expected in out
+    assert "geprüft" not in out  # verified after the first request
     assert "sk-ant" not in out
+
+
+async def test_status_before_first_request_says_unverified(tmp_path):
+    ctx, _, buf = make(tmp_path)
+    await dispatch("/status", ctx)
+    assert "wird bei der ersten Anfrage geprüft" in buf.getvalue()
 
 
 # ---- /compact, /resume (milestone 5)

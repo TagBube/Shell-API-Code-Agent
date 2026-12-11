@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+- feat: `/compact` und `/resume`, README nach Auftrag (Projektauftrag liegt jetzt in `docs/projektauftrag.md`) (Meilenstein 5)
+- fix: ohne Terminal keine Key- oder Vertrauensabfrage, sondern klare Fehlermeldung
 - feat: Befehle `/help /model /clear /cost /status /budget /exit` mit Vorschlag bei Tippfehlern (Meilenstein 4)
 - feat: Sitzungsbudget (Standard 2 $) mit Warnung bei 80 %, Sperre bei 100 % und Fortschrittsbalken in der Statuszeile
 - feat: `saca demo`: Oberfläche ohne API-Key ausprobieren (Skript, kein Netz)

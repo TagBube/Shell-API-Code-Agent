@@ -93,7 +93,10 @@ async def budget(ctx: CommandContext, args: str) -> bool:
 @command("status", "Ordner, Modell, Anmeldung, Budget")
 async def status(ctx: CommandContext, args: str) -> bool:
     s, costs = ctx.session, ctx.session.costs
-    login = s.api_key_source or "noch nicht geprüft (wird bei der ersten Anfrage verifiziert)"
+    verified = s.api_key_source == "ANTHROPIC_API_KEY"
+    login = f"API-Key, Quelle: {ctx.key_source}" + (
+        "" if verified else " (wird bei der ersten Anfrage geprüft)"
+    )
     ctx.ui.table(
         [
             ("Ordner", short_path(ctx.folder)),
@@ -102,7 +105,7 @@ async def status(ctx: CommandContext, args: str) -> bool:
                 "ja (CLAUDE.md und Projekteinstellungen geladen)" if ctx.trusted else "nein",
             ),
             ("Modell", s.model),
-            ("Anmeldung", f"API-Key ({login}), Quelle: {ctx.key_source}"),
+            ("Anmeldung", login),
             ("Sandbox", "an, strikt (failIfUnavailable)" if not ctx.demo else "Demo: aus"),
             ("Budget", f"{format_usd(costs.spent)} von {format_usd(costs.limit_usd)}"),
             ("Sitzung", s.session_id or "—"),
