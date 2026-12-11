@@ -13,9 +13,15 @@ from typing import Any, Protocol
 
 from .auth import AuthError, Credentials, agent_env, check_key_source, redact
 
-# Until the permission layer exists (milestone 3) only read-only tools are pre-approved.
-# Everything else is not allowed (the SDK denies it without a can_use_tool callback).
-READ_ONLY_TOOLS = ["Read", "Glob", "Grep"]
+SANDBOX_SETTINGS: dict[str, Any] = {
+    "enabled": True,
+    "failIfUnavailable": True,  # no sandbox -> no start (README 3.3)
+    "allowUnsandboxedCommands": False,
+    # Ask before shell commands instead of auto-approving them because they are sandboxed.
+    "autoAllowBashIfSandboxed": False,
+    # Sandboxed commands must not see the key (test: `env` in the agent).
+    "credentials": {"envVars": [{"name": "ANTHROPIC_API_KEY", "mode": "deny"}]},
+}
 
 
 @dataclass(frozen=True)
@@ -141,11 +147,13 @@ class SdkBackend:
         model: str,
         *,
         load_project_settings: bool,
+        permissions: Any,
     ) -> None:
         self._credentials = credentials
         self._cwd = cwd
         self._model = model
         self._load_project_settings = load_project_settings
+        self._permissions = permissions  # PermissionManager (can_use_tool + hooks)
         self._client: Any = None
 
     def build_options(self) -> Any:
@@ -157,7 +165,11 @@ class SdkBackend:
             setting_sources=["project"] if self._load_project_settings else [],
             include_partial_messages=True,
             permission_mode="default",
-            allowed_tools=list(READ_ONLY_TOOLS),
+            # Nothing is pre-approved: every tool goes through can_use_tool.
+            allowed_tools=[],
+            can_use_tool=self._permissions.can_use_tool,
+            hooks=self._permissions.hooks(),
+            sandbox=dict(SANDBOX_SETTINGS),
             model=self._model,
             cwd=str(self._cwd),
             env=agent_env(self._credentials),

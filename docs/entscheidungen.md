@@ -37,3 +37,8 @@ Schlicht und modern, in der Anmutung der Code-Ansicht der Claude-Desktop-App, ab
 - Bis zur Rechteschicht (Meilenstein 3) sind nur `Read`, `Glob`, `Grep` vorab erlaubt. Alles andere wird vom SDK abgelehnt. Bash und Schreibzugriffe folgen mit `can_use_tool` und Sandbox.
 - Eingaben im REPL liegen nur im Speicher (keine Verlaufsdatei).
 - Test mit Fake-Key gegen das echte SDK: `apiKeySource` kommt als `ANTHROPIC_API_KEY` an, ein 401 erscheint als `authentication_failed` ohne Key im Text. Mit echtem Key noch zu prüfen: Streaming, Kosten, ob ein vorhandener claude.ai-Login trotz geleerter Variablen ignoriert wird (der Guard bricht in dem Fall ab).
+
+## Stand Meilenstein 3 (2026-12-11)
+- Neue Datei `sandbox.py` (Voraussetzungsprüfung `bubblewrap`/`socat` mit verständlicher Meldung statt SDK-Fehler).
+- `allowed_tools=[]`: auch Lesezugriffe laufen über `can_use_tool`, damit Pfade außerhalb des Projekts nachfragen.
+- Offen für dich: Sollen wir Sandbox-Lesezugriffe auf `~/.ssh`, `~/.aws`, `~/.gnupg` sperren und das Netzwerk einschränken? Ich würde `denyRead` für diese Ordner empfehlen.

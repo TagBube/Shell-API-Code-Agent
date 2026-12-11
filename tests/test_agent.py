@@ -11,6 +11,7 @@ from saca.agent import (
     translate,
 )
 from saca.auth import AuthError, Credentials
+from saca.permissions import PermissionManager
 
 from .fakes import FakeBackend
 
@@ -103,8 +104,15 @@ async def test_session_errors_never_contain_key():
 def test_sdk_options_are_conservative(tmp_path):
     from saca.agent import SdkBackend
 
+    manager = PermissionManager(tmp_path, object())
     for trusted in (True, False):
-        options = SdkBackend(CREDS, tmp_path, "claude-sonnet-5-5", load_project_settings=trusted)
+        options = SdkBackend(
+            CREDS,
+            tmp_path,
+            "claude-sonnet-5-5",
+            load_project_settings=trusted,
+            permissions=manager,
+        )
         opts = options.build_options()
         assert opts.permission_mode == "default"
         assert opts.setting_sources == (["project"] if trusted else [])
@@ -112,4 +120,12 @@ def test_sdk_options_are_conservative(tmp_path):
         assert opts.system_prompt == {"type": "preset", "preset": "claude_code"}
         assert opts.env["ANTHROPIC_API_KEY"] == KEY
         assert opts.env["CLAUDE_CODE_OAUTH_TOKEN"] == ""
-        assert set(opts.allowed_tools) <= {"Read", "Glob", "Grep"}
+        assert opts.allowed_tools == []  # nothing pre-approved
+        assert opts.can_use_tool == manager.can_use_tool
+        assert opts.hooks and "PreToolUse" in opts.hooks
+        sandbox = opts.sandbox
+        assert sandbox["enabled"] is True
+        assert sandbox["failIfUnavailable"] is True
+        assert sandbox["allowUnsandboxedCommands"] is False
+        assert sandbox["autoAllowBashIfSandboxed"] is False
+        assert {"name": "ANTHROPIC_API_KEY", "mode": "deny"} in sandbox["credentials"]["envVars"]

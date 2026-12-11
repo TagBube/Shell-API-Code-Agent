@@ -11,7 +11,9 @@ from . import __version__
 from .agent import SdkBackend, Session
 from .auth import AuthError, keyring_set, resolve_credentials
 from .config import DEFAULT_MODEL, ConfigError, Store
+from .permissions import PermissionManager, TerminalPrompter, project_files_of_interest
 from .repl import run_repl
+from .sandbox import missing_sandbox_tools
 from .ui import Ui, short_path
 
 USAGE = """\
@@ -55,7 +57,13 @@ def _pick_project(store: Store) -> Path | None:
 
 def _ask_trust(folder: Path) -> bool:
     print(f"\nDem Ordner {folder} vertrauen?")
-    print("Dann werden CLAUDE.md sowie Projekteinstellungen (Hooks, Freigaben) geladen.")
+    found = project_files_of_interest(folder)
+    if found:
+        print("Folgendes würde geladen: " + ", ".join(found))
+    print(
+        "Projekteinstellungen können Hooks und Freigaben enthalten. "
+        "Nur Ordnern vertrauen, die du kennst."
+    )
     return input("Vertrauen [j/N]: ").strip().lower() in ("j", "ja", "y", "yes")
 
 
@@ -85,7 +93,16 @@ def _run(target: str | None, store: Store) -> int:
         store.trust(folder)
         trusted = True
 
-    backend = SdkBackend(credentials, folder, DEFAULT_MODEL, load_project_settings=trusted)
+    missing = missing_sandbox_tools()
+    if missing:
+        ui.error("Sandbox nicht verfügbar, es fehlt: " + ", ".join(missing))
+        ui.notice("Installation (Ubuntu/Debian): sudo apt-get install bubblewrap socat")
+        return 1
+
+    permissions = PermissionManager(folder, TerminalPrompter(ui))
+    backend = SdkBackend(
+        credentials, folder, DEFAULT_MODEL, load_project_settings=trusted, permissions=permissions
+    )
     session = Session(backend, credentials, DEFAULT_MODEL)
     ui.banner(folder, DEFAULT_MODEL, "API-Key", trusted)
     return asyncio.run(run_repl(session, ui, folder))

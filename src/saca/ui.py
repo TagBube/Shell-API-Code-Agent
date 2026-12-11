@@ -71,3 +71,31 @@ class Ui:
         self.console.print(
             f"\n  [muted]{short_model(model)}  ·  {short_path(folder)}  ·  ${cost_usd:.4f}[/]\n"
         )
+
+    def permission_request(self, request) -> None:
+        c = self.console
+        c.print()
+        if request.outside_path:
+            c.print(f"  [warn]▲ {request.tool} außerhalb des Projektordners[/]")
+            c.print(f"  [muted]{request.outside_path}[/]")
+        else:
+            c.print(f"  [accent]?[/] {request.tool}  [muted]{request.summary}[/]")
+        for line in request.detail.splitlines():
+            style = (
+                "err" if line.startswith("- ") else "accent" if line.startswith("+ ") else "tool"
+            )
+            c.print(f"    [{style}]{line}[/]", markup=True, highlight=False)
+
+    def question(self, header: str, text: str, options: list[dict], multi: bool) -> None:
+        c = self.console
+        c.print()
+        if header:
+            c.print(f"  [muted]{header}[/]")
+        c.print(f"  {text}")
+        for index, option in enumerate(options, 1):
+            c.print(
+                f"  [accent]{index}[/] {option.get('label', '')}  "
+                f"[muted]{option.get('description', '')}[/]"
+            )
+        hint = "Nummern mit Komma, oder eigener Text" if multi else "Nummer oder eigener Text"
+        c.print(f"  [muted]{hint}[/]")
