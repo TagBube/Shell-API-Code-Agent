@@ -42,5 +42,6 @@ Ziel: alles prüfen, was bisher nur mit Fake-Client und Skript getestet ist. Ers
 - [ ] Schlüsselprofil anlegen, Sitzung öffnen: `env` im Agenten zeigt den Schlüssel nicht
 - [ ] Zwischen zwei Profilen wechseln, neue Sitzung nutzt den aktiven Schlüssel
 - [ ] Projekt auf Windows-Laufwerk und in WSL öffnen, Vertrauensabfrage erscheint
+- [x] Einrichtung auf frischem Windows 11 (WSL, Neustart, Ubuntu, Demo-Sitzung), getestet mit 0.1.3
 - [ ] Update: nach öffentlichem Release mit höherer Version „Nach Updates suchen“, Download, Installer startet, Version danach höher
 - [ ] Einrichtung auf einem Rechner ohne WSL (Neustart-Ablauf)
