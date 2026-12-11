@@ -5,11 +5,11 @@ def test_add_list_remove(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("SACA_CONFIG_DIR", str(tmp_path / "cfg"))
     proj = tmp_path / "proj"
     proj.mkdir()
-    assert cli.main(["add", "demo", str(proj)]) == 0
+    assert cli.main(["add", "myproj", str(proj)]) == 0
     assert cli.main(["list"]) == 0
-    assert "demo" in capsys.readouterr().out
-    assert cli.main(["remove", "demo"]) == 0
-    assert cli.main(["remove", "demo"]) == 1
+    assert "myproj" in capsys.readouterr().out
+    assert cli.main(["remove", "myproj"]) == 0
+    assert cli.main(["remove", "myproj"]) == 1
 
 
 def test_reserved_name_rejected(tmp_path, monkeypatch):

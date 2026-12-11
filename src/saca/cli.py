@@ -10,7 +10,9 @@ from pathlib import Path
 from . import __version__
 from .agent import SdkBackend, Session
 from .auth import AuthError, keyring_set, resolve_credentials
+from .commands import CommandContext
 from .config import DEFAULT_MODEL, ConfigError, Store
+from .demo import DEMO_CREDENTIALS, DemoBackend
 from .permissions import PermissionManager, TerminalPrompter, project_files_of_interest
 from .repl import run_repl
 from .sandbox import missing_sandbox_tools
@@ -23,6 +25,7 @@ saca – Terminal-Oberfläche für das Claude Agent SDK. Powered by Claude.
   saca <name|pfad>          Projekt (Shortcut) oder Ordner öffnen
   saca add <name> [pfad]    Projekt registrieren (Standard: aktueller Ordner)
   saca list                 registrierte Projekte anzeigen
+  saca demo                 Oberfläche ohne API-Key ausprobieren (Skript, kein Netz)
   saca remove <name>        Projekt entfernen
   saca version              Version anzeigen
 """
@@ -104,8 +107,21 @@ def _run(target: str | None, store: Store) -> int:
         credentials, folder, DEFAULT_MODEL, load_project_settings=trusted, permissions=permissions
     )
     session = Session(backend, credentials, DEFAULT_MODEL)
-    ui.banner(folder, DEFAULT_MODEL, "API-Key", trusted)
-    return asyncio.run(run_repl(session, ui, folder))
+    ctx = CommandContext(session, ui, folder, credentials.source, trusted, permissions=permissions)
+    ui.banner(folder, DEFAULT_MODEL, credentials.source, trusted)
+    return asyncio.run(run_repl(ctx))
+
+
+def _run_demo() -> int:
+    """Scripted session: real interface and permission prompts, no API key, no network."""
+    ui = Ui()
+    folder = Path.cwd()
+    permissions = PermissionManager(folder, TerminalPrompter(ui))
+    backend = DemoBackend(permissions, DEFAULT_MODEL)
+    session = Session(backend, DEMO_CREDENTIALS, DEFAULT_MODEL)
+    ctx = CommandContext(session, ui, folder, "demo", True, permissions=permissions, demo=True)
+    ui.banner(folder, DEFAULT_MODEL, "demo", True, demo=True)
+    return asyncio.run(run_repl(ctx))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -120,6 +136,8 @@ def main(argv: list[str] | None = None) -> int:
         if command in ("-h", "--help", "help"):
             print(USAGE)
             return 0
+        if command == "demo":
+            return _run_demo()
         if command in ("version", "--version"):
             print(__version__)
             return 0

@@ -7,9 +7,9 @@ def test_projects_roundtrip(tmp_path):
     store = Store(tmp_path / "cfg")
     folder = tmp_path / "proj"
     folder.mkdir()
-    store.add_project("demo", folder)
-    assert store.project_path("demo") == folder.resolve()
-    store.remove_project("demo")
+    store.add_project("myproj", folder)
+    assert store.project_path("myproj") == folder.resolve()
+    store.remove_project("myproj")
     assert store.projects() == {}
 
 

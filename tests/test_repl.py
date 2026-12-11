@@ -32,15 +32,14 @@ async def test_turn_renders_text_tool_and_footer(tmp_path):
         ]
     )
     session = Session(backend, CREDS, "claude-sonnet-5-5")
-    await run_turn(session, ui, tmp_path, "hi")
+    await run_turn(session, ui, "hi")
     out = buf.getvalue()
     assert "Hallo" in out and "Read" in out and "a.py" in out
-    assert "$0.0123" in out and "sonnet-5-5" in out
 
 
 async def test_turn_propagates_auth_guard(tmp_path):
     ui, buf = make_ui()
     backend = FakeBackend([[SessionStart("none", "m", "s"), TextDelta("secret")]])
     with pytest.raises(AuthError):
-        await run_turn(Session(backend, CREDS, "m"), ui, tmp_path, "hi")
+        await run_turn(Session(backend, CREDS, "m"), ui, "hi")
     assert "secret" not in buf.getvalue()

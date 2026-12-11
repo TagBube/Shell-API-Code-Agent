@@ -13,7 +13,7 @@ MODELS = ("claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5")
 DEFAULT_BUDGET_USD = 2.0
 BUDGET_WARN_FRACTION = 0.8
 
-RESERVED_NAMES = frozenset({"add", "list", "remove", "open", "help", "version"})
+RESERVED_NAMES = frozenset({"add", "list", "remove", "open", "help", "version", "demo"})
 _NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
 
 

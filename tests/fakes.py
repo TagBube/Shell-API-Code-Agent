@@ -30,3 +30,9 @@ class FakeBackend:
 
     async def close(self) -> None:
         self.closed = True
+
+    def set_budget(self, remaining_usd):
+        self.budget = remaining_usd
+
+    async def restart(self, *, resume=None):
+        self.restarted = [*getattr(self, "restarted", []), resume]

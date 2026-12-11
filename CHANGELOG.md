@@ -1,6 +1,9 @@
 # Changelog
 
 ## [Unreleased]
+- feat: Befehle `/help /model /clear /cost /status /budget /exit` mit Vorschlag bei Tippfehlern (Meilenstein 4)
+- feat: Sitzungsbudget (Standard 2 $) mit Warnung bei 80 %, Sperre bei 100 % und Fortschrittsbalken in der Statuszeile
+- feat: `saca demo`: Oberfläche ohne API-Key ausprobieren (Skript, kein Netz)
 - feat: Rechteschicht mit Rückfragen, Pfadwächter, `AskUserQuestion`, `git push`-Hook, Sandbox-Optionen und Vertrauensabfrage mit Dateiliste (Meilenstein 3)
 - feat: Key-Auflösung (Env, Schlüsselbund, Abfrage), Env-Bereinigung und Prüfung von `apiKeySource` (Meilenstein 2)
 - feat: SDK-Adapter mit Fake-Backend für Tests, Streaming-REPL, ruhige Oberfläche (`ui.py`)

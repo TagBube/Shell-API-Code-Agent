@@ -141,7 +141,8 @@ def outside_project_path(tool: str, tool_input: dict[str, Any], root: Path) -> s
 def describe_request(tool: str, tool_input: dict[str, Any]) -> tuple[str, str]:
     summary = summarize_tool_input(tool_input)
     if tool == "Bash":
-        return summary, str(tool_input.get("command", ""))
+        command = str(tool_input.get("command", ""))
+        return summary, command if "\n" in command or len(command) > 80 else ""
     if tool in ("Edit", "MultiEdit"):
         old = str(tool_input.get("old_string", ""))[:300]
         new = str(tool_input.get("new_string", ""))[:300]
@@ -237,12 +238,8 @@ class TerminalPrompter:
 
     async def decide(self, request: PermissionRequest) -> Decision:
         self._ui.permission_request(request)
-        options = (
-            "[j] einmal erlauben"
-            + ("  [s] für diese Sitzung" if request.offer_session else "")
-            + "  [n] ablehnen (optional mit Begründung: n zu riskant)"
-        )
-        self._ui.notice(options)
+        offer = "  [s] Sitzung" if request.offer_session else ""
+        self._ui.notice(f"[j] einmal{offer}  [n] ablehnen (n <Grund>)")
         while True:
             raw = await self._line("  ? ")
             if raw is None:

@@ -14,7 +14,8 @@ Leitidee: eine dünne Terminal-Schicht über `ClaudeSDKClient`. Keine eigene Age
 | `ui.py` | Darstellung: Theme, Tool-Zeilen, Fußzeile, Kostenbalken | 2 |
 | `permissions.py` | `can_use_tool`, `AskUserQuestion`, `PreToolUse`-Hook für `git push`, Vertrauensabfrage | 3 |
 | `costs.py` | Sitzungsbudget, 80-%-Warnung, Stopp bei 100 % | 4 |
-| `commands/` | `/help /model /clear /cost /status /compact /resume /exit` | 4/5 |
+| `commands/` | Registry (`registry.py`) und Befehle (`builtin.py`): `/help /model /clear /cost /status /budget /exit`; `/compact /resume` folgen | 4/5 |
+| `demo.py` | Skript-Backend für `saca demo` (Oberfläche ohne Key testen) | 4 |
 
 ## Adapter und Tests
 `agent.py` kapselt alles SDK-Spezifische. Der Rest des Programms sieht nur eigene, kleine Event-Typen (`TextDelta`, `ToolCall`, `Question`, `TurnResult`, `SessionInfo`). Tests ersetzen den Adapter durch einen Fake, der Events aus Listen abspielt. So braucht kein Test einen Key oder Netz (README 5). Zusätzlich ein dünner Test-Satz, der die echten SDK-Typen (`ResultMessage`, `StreamEvent`, `SystemMessage`) konstruiert und durch die Übersetzung im Adapter schickt, damit der Fake nicht vom SDK wegdriftet.

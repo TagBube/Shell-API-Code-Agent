@@ -42,3 +42,11 @@ Schlicht und modern, in der Anmutung der Code-Ansicht der Claude-Desktop-App, ab
 - Neue Datei `sandbox.py` (Voraussetzungsprüfung `bubblewrap`/`socat` mit verständlicher Meldung statt SDK-Fehler).
 - `allowed_tools=[]`: auch Lesezugriffe laufen über `can_use_tool`, damit Pfade außerhalb des Projekts nachfragen.
 - Offen für dich: Sollen wir Sandbox-Lesezugriffe auf `~/.ssh`, `~/.aws`, `~/.gnupg` sperren und das Netzwerk einschränken? Ich würde `denyRead` für diese Ordner empfehlen.
+
+## Stand Meilenstein 4 (2026-12-11)
+- Das Budget zählt über den ganzen Programmlauf: `/clear` startet eine neue Unterhaltung, aber bereits Ausgegebenes bleibt angerechnet (sonst ließe sich das Limit mit `/clear` umgehen).
+- Bei 80 % Warnung, bei 100 % werden weitere Anfragen clientseitig gesperrt. `/budget <usd>` erhöht oder senkt das Limit. Zusätzlich wird `max_budget_usd` (Restbudget) beim Verbinden an das SDK gegeben. Es zählt laut Doku nur die laufende Anfrage und ist eine Schätzung.
+- Statuszeile (immer sichtbar): Modell, Ordner, Balken, Prozent, Kosten. Balken wird bei 80 % gelb, bei 100 % rot.
+- Neuer Befehl `/budget` (nicht im Auftrag, aber für das einstellbare Budget nötig). `demo` ist als Projektname reserviert.
+- `/compact` und `/resume` folgen in Meilenstein 5.
+- Mit echtem Key zu prüfen: ob `total_cost_usd` nach `resume` (Budgetänderung) bei 0 oder beim wiederhergestellten Wert beginnt. Wir gehen von 0 aus. Weicht es ab, zählt das Budget kurzzeitig falsch.

@@ -1,24 +1,42 @@
-"""REPL loop: prompt_toolkit input, streamed output, Ctrl+C interrupts the running answer."""
+"""REPL loop: prompt_toolkit input with a persistent status line, streamed output,
+slash commands. Ctrl+C interrupts the running answer."""
 
 from __future__ import annotations
 
 import asyncio
 import contextlib
 import signal
-from pathlib import Path
 
 from prompt_toolkit import PromptSession
+from prompt_toolkit.completion import WordCompleter
 from prompt_toolkit.formatted_text import FormattedText
 from prompt_toolkit.history import InMemoryHistory  # in memory: prompts are not written to disk
+from prompt_toolkit.styles import Style
 
-from .agent import ErrorEvent, Notice, Session, SessionStart, TextDelta, ToolCall, TurnEnd
+from .agent import ErrorEvent, Notice, Session, TextDelta, ToolCall, TurnEnd
 from .auth import AuthError
-from .ui import Ui
+from .commands import REGISTRY, CommandContext, dispatch
+from .costs import format_usd
+from .ui import Ui, toolbar_parts
 
-HELP_TEXT = "Meilenstein 2: nur /help und /exit. Weitere Befehle folgen in Meilenstein 4."
+PROMPT_STYLE = Style.from_dict(
+    {
+        "bottom-toolbar": "noreverse fg:#808080 bg:default",
+        "tb": "noreverse fg:#808080",
+        "tb.ok": "noreverse fg:#5fb3a1",
+        "tb.warn": "noreverse fg:#d9a441",
+        "tb.stop": "noreverse fg:#d96b6b",
+        "prompt": "fg:#5fb3a1 bold",
+    }
+)
+
+ERROR_TEXT = {
+    "error_max_budget_usd": "Budgetgrenze für diese Anfrage erreicht. Mit /budget <usd> erhöhen.",
+    "error_max_turns": "Maximale Rundenzahl erreicht.",
+}
 
 
-async def run_turn(session: Session, ui: Ui, folder: Path, prompt: str) -> None:
+async def run_turn(session: Session, ui: Ui, prompt: str) -> None:
     """Send one prompt and render the events. Raises AuthError if the auth guard trips."""
     loop = asyncio.get_running_loop()
     interrupted = False
@@ -36,37 +54,58 @@ async def run_turn(session: Session, ui: Ui, folder: Path, prompt: str) -> None:
             if isinstance(event, TextDelta):
                 streaming = True
                 ui.stream(event.text)
-            elif isinstance(event, ToolCall):
-                if streaming:
-                    ui.end_stream()
-                    streaming = False
+                continue
+            if streaming:
+                ui.end_stream()
+                streaming = False
+            if isinstance(event, ToolCall):
                 ui.tool_line(event.name, event.summary)
             elif isinstance(event, Notice):
                 ui.notice(event.text)
             elif isinstance(event, ErrorEvent):
                 ui.error(event.text)
             elif isinstance(event, TurnEnd):
-                if streaming:
-                    ui.end_stream()
-                    streaming = False
                 if event.aborted or interrupted:
                     ui.notice("Antwort abgebrochen.")
                 elif event.is_error:
                     detail = "; ".join(event.errors) or event.subtype
-                    ui.error(f"Fehler: {detail}")
-            elif isinstance(event, SessionStart):
-                pass
+                    ui.error(ERROR_TEXT.get(event.subtype, f"Fehler: {detail}"))
     finally:
         with contextlib.suppress(NotImplementedError, RuntimeError):
             loop.remove_signal_handler(signal.SIGINT)
         if streaming:
             ui.end_stream()
-    ui.footer(session.model, folder, session.total_cost_usd)
+    ui.console.print()
 
 
-async def run_repl(session: Session, ui: Ui, folder: Path) -> int:
-    prompt = PromptSession(history=InMemoryHistory())
-    message = FormattedText([("ansicyan", "  › ")])
+def make_toolbar(session: Session, ctx: CommandContext):
+    def toolbar() -> FormattedText:
+        c = session.costs
+        return FormattedText(
+            toolbar_parts(
+                session.model,
+                ctx.folder,
+                format_usd(c.spent),
+                format_usd(c.limit_usd),
+                c.fraction,
+                c.state,
+            )
+        )
+
+    return toolbar
+
+
+async def run_repl(ctx: CommandContext) -> int:
+    session, ui = ctx.session, ctx.ui
+    completer = WordCompleter([f"/{name}" for name in REGISTRY], WORD=True, ignore_case=True)
+    prompt = PromptSession(
+        history=InMemoryHistory(),
+        completer=completer,
+        complete_while_typing=False,
+        bottom_toolbar=make_toolbar(session, ctx),
+        style=PROMPT_STYLE,
+    )
+    message = FormattedText([("class:prompt", "  › ")])
     try:
         while True:
             try:
@@ -77,16 +116,12 @@ async def run_repl(session: Session, ui: Ui, folder: Path) -> int:
                 break
             if not text:
                 continue
-            if text in ("/exit", "/quit"):
-                break
-            if text == "/help":
-                ui.notice(HELP_TEXT)
-                continue
             if text.startswith("/"):
-                ui.notice(f"Unbekannter Befehl: {text.split()[0]} (siehe /help)")
+                if await dispatch(text, ctx):
+                    break
                 continue
             try:
-                await run_turn(session, ui, folder, text)
+                await run_turn(session, ui, text)
             except AuthError as exc:
                 ui.error(str(exc))
                 return 2

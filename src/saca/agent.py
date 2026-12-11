@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from .auth import AuthError, Credentials, agent_env, check_key_source, redact
+from .costs import CostTracker, ModelUsageRow, format_usd, usage_rows_from_sdk
 
 SANDBOX_SETTINGS: dict[str, Any] = {
     "enabled": True,
@@ -61,6 +62,7 @@ class TurnEnd:
     session_id: str
     aborted: bool = False
     errors: tuple[str, ...] = ()
+    models: tuple[ModelUsageRow, ...] = ()
 
 
 Event = SessionStart | TextDelta | ToolCall | Notice | ErrorEvent | TurnEnd
@@ -72,6 +74,10 @@ class Backend(Protocol):
     async def interrupt(self) -> None: ...
 
     async def set_model(self, model: str) -> None: ...
+
+    def set_budget(self, remaining_usd: float | None) -> None: ...
+
+    async def restart(self, *, resume: str | None = None) -> None: ...
 
     async def close(self) -> None: ...
 
@@ -132,6 +138,7 @@ def translate(message: Any) -> list[Event]:
                 session_id=message.session_id,
                 aborted=str(message.terminal_reason or "").startswith("aborted"),
                 errors=tuple(message.errors or ()),
+                models=usage_rows_from_sdk(message.model_usage),
             )
         )
     return events
@@ -155,6 +162,16 @@ class SdkBackend:
         self._load_project_settings = load_project_settings
         self._permissions = permissions  # PermissionManager (can_use_tool + hooks)
         self._client: Any = None
+        self._max_budget: float | None = None
+        self._resume: str | None = None
+
+    def set_budget(self, remaining_usd: float | None) -> None:
+        """Takes effect when the SDK client (re)connects; also a client-side estimate only."""
+        self._max_budget = remaining_usd
+
+    async def restart(self, *, resume: str | None = None) -> None:
+        await self.close()
+        self._resume = resume
 
     def build_options(self) -> Any:
         from claude_agent_sdk import ClaudeAgentOptions
@@ -173,6 +190,8 @@ class SdkBackend:
             model=self._model,
             cwd=str(self._cwd),
             env=agent_env(self._credentials),
+            max_budget_usd=self._max_budget,
+            resume=self._resume,
         )
 
     async def _ensure(self) -> Any:
@@ -207,17 +226,34 @@ class SdkBackend:
 
 
 class Session:
-    """Backend wrapper that enforces the auth guard and keeps errors free of the key."""
+    """Backend wrapper: auth guard, budget, errors free of the key."""
 
-    def __init__(self, backend: Backend, credentials: Credentials, model: str) -> None:
+    def __init__(
+        self,
+        backend: Backend,
+        credentials: Credentials,
+        model: str,
+        costs: CostTracker | None = None,
+    ) -> None:
         self.backend = backend
         self._credentials = credentials
         self.model = model
+        self.costs = costs or CostTracker()
         self.api_key_source: str | None = None
         self.session_id: str | None = None
-        self.total_cost_usd: float = 0.0
+
+    @property
+    def total_cost_usd(self) -> float:
+        return self.costs.spent
 
     async def send(self, prompt: str) -> AsyncIterator[Event]:
+        if not self.costs.can_send():
+            yield ErrorEvent(
+                f"Budget von {format_usd(self.costs.limit_usd)} erreicht. "
+                "Mit /budget <usd> erhöhen."
+            )
+            return
+        self.backend.set_budget(self.costs.remaining)
         stream = self.backend.send(prompt)
         try:
             async for event in stream:
@@ -231,10 +267,21 @@ class Session:
                     self.session_id = event.session_id or self.session_id
                     self.model = event.model or self.model
                 elif isinstance(event, TurnEnd):
-                    if event.total_cost_usd is not None:
-                        self.total_cost_usd = event.total_cost_usd  # cumulative: take latest
+                    self.costs.update(event.total_cost_usd, event.models)
                     self.session_id = event.session_id or self.session_id
                 yield event
+                if isinstance(event, TurnEnd):
+                    alert = self.costs.take_alert()
+                    if alert == "warn":
+                        yield Notice(
+                            f"{int(self.costs.fraction * 100)} % des Budgets "
+                            f"({format_usd(self.costs.limit_usd)}) verbraucht."
+                        )
+                    elif alert == "stop":
+                        yield Notice(
+                            f"Budget von {format_usd(self.costs.limit_usd)} erreicht. "
+                            "Weitere Anfragen sind gesperrt (/budget <usd> erhöht es)."
+                        )
         except AuthError:
             raise
         except Exception as exc:  # SDK/transport errors: never show the key
@@ -250,6 +297,20 @@ class Session:
     async def set_model(self, model: str) -> None:
         await self.backend.set_model(model)
         self.model = model
+
+    async def reset(self) -> None:
+        """/clear: new SDK conversation. Spending so far still counts against the budget."""
+        await self.backend.restart(resume=None)
+        self.costs.new_segment()
+        self.session_id = None
+
+    async def set_budget(self, usd: float) -> None:
+        """Change the limit. Restarts the SDK client (resuming the conversation) so the new
+        client-side limit applies."""
+        self.costs.set_limit(usd)
+        if self.session_id:
+            await self.backend.restart(resume=self.session_id)
+            self.costs.new_segment()
 
     async def close(self) -> None:
         await self.backend.close()

@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from rich.console import Console
+from rich.markup import escape
 from rich.text import Text
 from rich.theme import Theme
 
@@ -36,11 +37,16 @@ class Ui:
     def __init__(self, console: Console | None = None) -> None:
         self.console = console or Console(theme=THEME, highlight=False)
 
-    def banner(self, folder: Path, model: str, key_source: str, trusted: bool) -> None:
+    def banner(
+        self, folder: Path, model: str, key_source: str, trusted: bool, demo: bool = False
+    ) -> None:
         c = self.console
         c.print()
         c.print(Text.assemble(("  saca", "bold accent"), ("  ·  Powered by Claude", "muted")))
         c.print(f"  [muted]{short_path(folder)}  ·  {short_model(model)}  ·  Key: {key_source}[/]")
+        if demo:
+            c.print("  [warn]Demo-Modus: Skript statt Modell, keine API-Aufrufe.[/]")
+            c.print('  [muted]Probiere: irgendeinen Satz · "frage" · "außerhalb" · "push"[/]')
         if not trusted:
             c.print(
                 "  [warn]Ordner nicht vertraut: Projekteinstellungen und CLAUDE.md sind aus.[/]"
@@ -62,10 +68,10 @@ class Ui:
         self.console.print(line)
 
     def notice(self, text: str) -> None:
-        self.console.print(f"  [muted]{text}[/]")
+        self.console.print(f"  [muted]{escape(text)}[/]")
 
     def error(self, text: str) -> None:
-        self.console.print(f"  [err]{text}[/]")
+        self.console.print(f"  [err]{escape(text)}[/]")
 
     def footer(self, model: str, folder: Path, cost_usd: float) -> None:
         self.console.print(
@@ -99,3 +105,31 @@ class Ui:
             )
         hint = "Nummern mit Komma, oder eigener Text" if multi else "Nummer oder eigener Text"
         c.print(f"  [muted]{hint}[/]")
+
+    def table(self, rows: list[tuple[str, str]]) -> None:
+        width = max((len(a) for a, _ in rows), default=0)
+        self.console.print()
+        for key, value in rows:
+            self.console.print(
+                f"  [accent]{escape(key.ljust(width))}[/]  [tool]{escape(value)}[/]",
+                highlight=False,
+            )
+        self.console.print()
+
+
+def bar(fraction: float, width: int = 10) -> str:
+    """Thin progress bar: filled part ━, rest ─ (at least one segment once something is spent)."""
+    fraction = min(max(fraction, 0.0), 1.0)
+    filled = round(fraction * width)
+    if fraction > 0:
+        filled = max(filled, 1)
+    return "━" * filled + "─" * (width - filled)
+
+
+def toolbar_parts(model: str, folder: Path, spent: str, limit: str, fraction: float, state: str):
+    """Segments for the persistent bottom line: (style class, text)."""
+    return [
+        ("class:tb", f"  {short_model(model)}  ·  {short_path(folder)}  ·  "),
+        (f"class:tb.{state}", bar(fraction)),
+        ("class:tb", f"  {int(fraction * 100)} %  ·  {spent} / {limit}"),
+    ]
