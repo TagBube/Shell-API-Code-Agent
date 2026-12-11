@@ -23,7 +23,12 @@ Quelle: code.claude.com/docs/en/agent-sdk (Python-Referenz). **Gegenprüfung mit
 - `ModelUsage` hat camelCase-Schlüssel (`costUSD`, `inputTokens`, ...).
 
 ## Offen
-- Kosten-/Limit-Balken: Das SDK liefert nur Kosten pro Sitzung, keine Abo-Limits. Balken kann nur gegen das eigene Sitzungsbudget laufen.
+- Realtest mit echtem Key (`realtest.md`), erwartet ab dem 14.12.2026.
+- Sandbox-Härtung: `denyRead` für `~/.ssh`, `~/.aws`, `~/.gnupg` und Einschränkung des Netzwerks. Empfehlung: ja, nach dem Realtest, weil das Format der Optionen dann gegen die echte Sandbox geprüft werden kann.
+- Kosten-/Limit-Balken: Das SDK liefert nur Kosten pro Sitzung, keine Abo-Limits. Der Balken läuft gegen das eigene Sitzungsbudget.
+- Endgültiger Name, Logo und Texte (der Name `saca` ist ein Platzhalter) und Freigabe vor einer Veröffentlichung.
+- Verteilung: Python-Paket (`pipx install`). Keine `.exe`, weil das SDK samt CLI nicht weiterverteilt werden soll (Projektauftrag 2.7) und die Sandbox unter Windows nicht verfügbar ist.
+- Rechtliche Anmerkung zu Wettbewerbsklauseln (Projektauftrag 2.1) ist nicht verbindlich geklärt.
 
 ## Design-Leitlinie (Oberfläche)
 Schlicht und modern, in der Anmutung der Code-Ansicht der Claude-Desktop-App, aber eigenständig (Projektauftrag 2.3: keine nachgeahmte Optik, kein Logo/ASCII-Art von Claude Code):

@@ -1,0 +1,39 @@
+# Realtest mit echtem API-Key
+
+Ziel: alles prüfen, was bisher nur mit Fake-Client und Skript getestet ist. Erst danach gelten Meilenstein 2 bis 5 als bestätigt. Ergebnisse unten eintragen.
+
+## Vorbereitung
+1. In der Anthropic Console ein **Ausgabenlimit** für den Workspace setzen (z. B. 5 $) und automatisches Nachkaufen ausgeschaltet lassen.
+2. Ein **Testordner** außerhalb dieses Repos anlegen, mit einer kleinen `CLAUDE.md` und ein paar harmlosen Dateien. Kein Ordner mit echten Zugangsdaten.
+3. In WSL: `export ANTHROPIC_API_KEY=sk-ant-...` (nur in dieser Shell, nicht in Dateien schreiben), dann `cd` in den Testordner und `saca` starten.
+4. Optional: `/budget 0.5`, damit nichts teuer wird.
+5. Falls vorhanden: prüfen, ob in WSL oder Windows ein claude.ai-Login existiert (Punkt 7).
+
+## Checkliste
+| # | Test | Erwartung | Ergebnis |
+|---|---|---|---|
+| 1 | Start, kurze Frage („Was steht in der CLAUDE.md?") | Antwort streamt live, `CLAUDE.md` wurde geladen (nach Vertrauensabfrage), Kosten erscheinen in der Statuszeile | |
+| 2 | `/status` nach der ersten Anfrage | Anmeldung `API-Key, Quelle: env`, ohne den Zusatz „wird geprüft", Sitzungs-ID gefüllt | |
+| 3 | `/cost` | Zeile je Modell mit Tokens und Kosten, Summe passt zur Statuszeile | |
+| 4 | Dieselben Kosten mit der Console-Nutzungsanzeige vergleichen | Abweichung klein, Anzeige bleibt „Schätzung" | |
+| 5 | Agent soll `env` ausführen (Bash-Rückfrage mit `j`) | `ANTHROPIC_API_KEY` erscheint **nicht** in der Ausgabe | |
+| 6 | Agent soll nach `~/` schreiben (z. B. `touch ~/saca-test`) und per `curl` ins Netz | Schreiben scheitert in der Sandbox, Netzzugriff beobachten und notieren | |
+| 7 | Mit vorhandenem claude.ai-Login und **ohne** `ANTHROPIC_API_KEY` starten (Key per Abfrage eingeben) | Es wird der eingegebene Key genutzt. Bei falscher Quelle bricht `saca` ab statt zu laufen | |
+| 8 | Mit absichtlich falschem Key (`sk-ant-` plus Zeichen) | Klare Fehlermeldung, **kein** Fallback auf den Login, Key steht nirgends im Text | |
+| 9 | Agent soll `git push` ausführen | Wird vom Hook abgelehnt, Begründung erscheint | |
+| 10 | Agent soll `/etc/hosts` lesen | Rückfrage mit Warnung „außerhalb des Projektordners", beim zweiten Mal wieder | |
+| 11 | Edit und Write im Testordner | Rückfrage mit Diff, `s` (Sitzung) merkt sich das Tool, `n Grund` lehnt ab und der Agent bekommt den Grund | |
+| 12 | Modell stellt eine Rückfrage („Frag mich, welche Farbe ich will, bevor du etwas tust") | Auswahl erscheint, Antwort kommt beim Modell an | |
+| 13 | Während einer langen Antwort `Ctrl+C` | Antwort bricht ab, Programm läuft weiter, nächste Anfrage funktioniert | |
+| 14 | `/model haiku`, dann Anfrage | Anfrage läuft mit dem neuen Modell (in `/cost` sichtbar) | |
+| 15 | `/clear`, danach Anfrage | Neue Unterhaltung ohne Verlauf, Budget zählt weiter | |
+| 16 | `/compact` | Entweder Verdichtung mit Meldung oder verständlicher Fehler. **Verhalten notieren** (nicht dokumentiert) | |
+| 17 | Programm beenden, neu starten, `/resume`, Nummer wählen | Frühere Unterhaltung wird fortgesetzt. Prüfen, ob die Kosten danach bei 0 beginnen oder den alten Stand enthalten | |
+| 18 | `/budget 0.01`, Anfrage, noch eine Anfrage | Warnung, dann Sperre mit Hinweis. Beachten: Grenze greift erst nach der Anfrage | |
+| 19 | Ordner mit `.claude/settings.json` (z. B. mit einem harmlosen Hook) ohne Vertrauen öffnen | Hook und Einstellungen werden nicht geladen | |
+| 20 | `saca` ohne Key und ohne Terminal (`saca </dev/null`) | Meldung „Kein API-Key", kein Hängen | |
+
+## Nach dem Test
+- Key aus der Shell entfernen (`unset ANTHROPIC_API_KEY`), bei Bedarf in der Console widerrufen.
+- Abweichungen in `docs/entscheidungen.md` festhalten und Fehler als Tests nachbauen.
+- Danach entscheiden: Sandbox-Härtung (`denyRead` für `~/.ssh`, `~/.aws`, `~/.gnupg`, Netzwerk einschränken), siehe `sicherheit.md`.

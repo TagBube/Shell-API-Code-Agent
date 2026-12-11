@@ -8,6 +8,9 @@ Der verbindliche Projektauftrag steht in `docs/projektauftrag.md` (Abschnitte 1â
 - Installation: `pip install -e ".[dev]"` (Linux/macOS/WSL2, Python 3.10+)
 - Tests: `pytest`
 - Lint/Format: `ruff check .` und `ruff format .`
+- Demo ohne Key: `saca demo` (Skript-Backend, kein Netz)
+- Entwicklung unter Windows: in WSL2 (Ubuntu), venv liegt bei `~/.venvs/saca`. Die Windows-Shell hat kein Python.
+- Echter Test mit Key: `docs/realtest.md`
 
 ## Regeln (Kurzfassung, Details im Auftrag)
 - Rechtlich (Abschn. 2): nie "Claude Code"/"Clone"/"Alternative" in Name oder Texten, keine nachgeahmte Optik, kein Code aus Claude Code, SDK/CLI nicht ins Repo kopieren. Nur API-Key, nie claude.ai-Login oder Abo-Limits.
