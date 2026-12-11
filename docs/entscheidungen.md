@@ -1,0 +1,33 @@
+# Entscheidungen
+
+| Datum | Entscheidung | Grund |
+|---|---|---|
+| 2026-12-11 | Arbeitsname `saca` für Paket und Befehl | README nennt den Namen Platzhalter |
+| 2026-12-11 | Entwicklung und Tests in WSL2 (Ubuntu 24.04) | Auftrag: Windows nur über WSL2 |
+| 2026-12-11 | Start im aktuellen Ordner, Vertrauensstatus pro Ordner gespeichert, zusätzlich Projekt-Shortcuts (`saca add/list/open`) | Entscheidung des Auftraggebers, beantwortet die offene Frage aus README 5 |
+| 2026-12-11 | Zusätzliche Module `agent.py` (SDK-Adapter) und `ui.py` | Testbarkeit ohne Key, saubere Trennung der Oberfläche |
+
+## Abweichungen zwischen Auftrag und SDK-Doku (Stand 2026-12-11)
+Quelle: code.claude.com/docs/en/agent-sdk (Python-Referenz). **Gegenprüfung mit installiertem SDK 0.2.192:** `SandboxSettings` enthält `failIfUnavailable` und `credentials.envVars` (die Online-Doku war hier veraltet). `SystemMessage` (init) enthält `apiKeySource` (siehe `architektur.md`, Absicherung gegen Login-Fallback). Die übrigen Punkte unten sind noch nicht gegengeprüft.
+
+- `failIfUnavailable` fehlt im `SandboxSettings`-TypedDict der Online-Doku, ist im installierten SDK aber vorhanden. Python-Standard: aus (Befehle laufen unsandboxed mit Warnung). Wir setzen es explizit auf `True`.
+- `allowUnsandboxedCommands` hat den Standard `True`. Wir setzen explizit `False`.
+- `sandbox.credentials.envVars` fehlt in der Online-Doku, existiert aber im installierten SDK. Format des Eintrags und Modus `deny` in Meilenstein 3 prüfen; Test, dass `env` im Agenten den Key nicht zeigt.
+- `/compact`: nicht als Nachricht dokumentiert. Dokumentiert sind `/clear`, `/reset`, `/new` (ConversationResetMessage) sowie das `compact_boundary`-System-Event und der `PreCompact`-Hook. Muss mit echtem Key getestet werden.
+- Kein dokumentierter Schalter gegen einen Fallback auf einen vorhandenen claude.ai-Login. Wir neutralisieren die Env-Variablen und prüfen `apiKeySource` der init-Nachricht. Ob der gebündelte CLI-Prozess trotzdem einen Login nutzen kann, ist mit echtem Key zu testen (z. B. mit ungültigem Key: muss fehlschlagen, nicht auf Login zurückfallen).
+- Zusätzliche Provider-Variable zum Neutralisieren: `CLAUDE_CODE_USE_ANTHROPIC_AWS` (neben BEDROCK/VERTEX/FOUNDRY).
+- Streaming mit `can_use_tool` braucht in Python einen Dummy-`PreToolUse`-Hook, damit der Stream offen bleibt.
+- `setting_sources=["project"]` ist korrekt, `[]` deaktiviert alle Quellen (erst ab SDK > 0.1.59).
+- `max_budget_usd` zählt nur die aktuelle Anfrage, nicht wiederhergestellte Sitzungssummen: Sitzungsbudget daher selbst in `costs.py` führen.
+- `interrupt()` nur im Streaming-Modus. Danach mit `receive_response()` leeren.
+- `ModelUsage` hat camelCase-Schlüssel (`costUSD`, `inputTokens`, ...).
+
+## Offen
+- Kosten-/Limit-Balken: Das SDK liefert nur Kosten pro Sitzung, keine Abo-Limits. Balken kann nur gegen das eigene Sitzungsbudget laufen.
+
+## Design-Leitlinie (Oberfläche)
+Schlicht und modern, in der Anmutung der Code-Ansicht der Claude-Desktop-App, aber eigenständig (README 2.3: keine nachgeahmte Optik, kein Logo/ASCII-Art von Claude Code):
+- viel Weißraum, wenige Farben (eine eigene Akzentfarbe, gedämpfte Grautöne), keine Rahmen-Orgie
+- Tool-Aufrufe als einzeilige, einklappbare Zeilen (Name + Kurzargument + Status), Details nur bei Bedarf
+- Streaming-Text ruhig, Markdown über `rich`
+- Fußzeile mit Modell, Ordner und Kostenbalken (Sitzungsbudget), dezent

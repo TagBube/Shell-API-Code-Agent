@@ -1,0 +1,38 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "saca"  # Platzhalter-Name, siehe README. Darf nie "Claude Code" enthalten.
+version = "0.0.1"
+description = "Eine Terminal-Oberfläche für das Claude Agent SDK. Powered by Claude."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = [
+    "claude-agent-sdk",
+    "prompt_toolkit>=3",
+    "rich>=13",
+    "keyring>=24",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "pytest-asyncio", "ruff"]
+
+[project.scripts]
+saca = "saca.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/saca"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
