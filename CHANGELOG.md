@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-11
+- fix: Demo und Sitzungen endeten sofort, wenn `saca` unter einem anderen Linux-Benutzer installiert war als dem späteren Standardbenutzer. Nach der Ubuntu-Installation wird WSL jetzt komplett neu gestartet (`wsl --shutdown`) und der Benutzer geprüft; greift das nicht, zeigt der Assistent „Jetzt neu starten“. Vor jeder Sitzung wird geprüft, ob `saca` in der Distribution vorhanden ist
+- feat: der Neustart-Dialog erscheint nach der WSL-Aktivierung automatisch; das Ende-Banner zeigt den Exit-Code
+
 ## [0.1.1] - 2026-12-11
 - fix: Launcher-Einrichtung auf frischem Windows: WSL-Feature, Neustart (Knopf „Jetzt neu starten“) und Ubuntu-Installation sind getrennte Schritte; nach dem Neustart geht es bei der Distribution weiter, statt wieder „WSL installieren“ zu zeigen. Ubuntu wird ohne interaktive Benutzerabfrage eingerichtet (Benutzer `saca`)
 

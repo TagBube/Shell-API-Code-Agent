@@ -109,7 +109,7 @@ def test_setup_states_after_wsl_install(tmp_path, monkeypatch):
     first = api.setup_check()
     assert first["items"][0]["action"] == "wsl_install" and len(first["items"]) == 1
 
-    store.update_settings({"reboot_pending": True})
+    store.update_settings({"reboot_pending": "wsl"})
     pending = api.setup_check()
     assert pending["items"][0]["action"] == "reboot"
 
@@ -118,3 +118,51 @@ def test_setup_states_after_wsl_install(tmp_path, monkeypatch):
     assert after["items"][0]["status"] == "ok"
     assert after["items"][1]["id"] == "distro" and after["items"][1]["action"] == "distro_install"
     assert store.settings()["reboot_pending"] is False
+
+
+def test_distro_waits_for_reboot_when_default_user_not_active(tmp_path, monkeypatch):
+    from saca_launcher import api as api_mod
+    from saca_launcher.store import Store
+
+    store = Store(tmp_path / "cfg")
+    store.update_settings({"reboot_pending": "distro"})
+    api = api_mod.Api(store)
+    distro = [{"name": "Ubuntu", "state": "Stopped", "version": 2, "default": True}]
+    monkeypatch.setattr(api_mod.wsl, "list_distros", lambda: distro)
+    monkeypatch.setattr(api_mod.wsl, "wsl_works", lambda: True)
+    monkeypatch.setattr(api_mod.wsl, "login_user", lambda d: "root")
+    res = api.setup_check()
+    assert [i["id"] for i in res["items"]] == ["wsl", "distro"]  # no steps as the wrong user
+    assert res["items"][1]["action"] == "reboot"
+
+    monkeypatch.setattr(api_mod.wsl, "login_user", lambda d: "saca")
+    monkeypatch.setattr(
+        api_mod.wsl,
+        "check_environment",
+        lambda d: {
+            "python": "3.12",
+            "python_ok": True,
+            "venv": True,
+            "bwrap": True,
+            "bwrap_installed": True,
+            "socat": True,
+            "apt": True,
+            "saca": "0.1.2",
+        },
+    )
+    res = api.setup_check()
+    assert store.settings()["reboot_pending"] is False
+    assert res["items"][1]["status"] == "ok" and len(res["items"]) == 4
+
+
+def test_session_requires_saca_in_distro(tmp_path, monkeypatch):
+    from saca_launcher import api as api_mod
+    from saca_launcher.store import Store
+
+    api = api_mod.Api(Store(tmp_path / "cfg"))
+    api._ready = True
+    distro = [{"name": "Ubuntu", "state": "Running", "version": 2, "default": True}]
+    monkeypatch.setattr(api_mod.wsl, "list_distros", lambda: distro)
+    monkeypatch.setattr(api_mod.wsl, "saca_installed", lambda d: False)
+    assert api.session_start(None, 24, 80, "demo") == {"ok": False, "error": "setup_required"}
+    assert api._ready is False

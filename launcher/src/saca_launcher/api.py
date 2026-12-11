@@ -107,16 +107,20 @@ class Api:
         distros = wsl.list_distros()
         feature_ok = wsl.wsl_works()
         installed = feature_ok
-        if feature_ok and settings.get("reboot_pending"):
+        marker = settings.get("reboot_pending")
+        if feature_ok and marker == "wsl":
             self._store.update_settings({"reboot_pending": False})
-            settings["reboot_pending"] = False
-        pending = bool(settings.get("reboot_pending")) and not feature_ok
+            marker = False
+        pending = marker == "wsl" and not feature_ok
         usable = wsl.usable_distros(distros)
         distro = wsl.choose_distro(distros, settings.get("distro"))
         wheel_ver = wheel_version(bundled_wheel())
+        if marker == "distro" and distro and wsl.login_user(distro) == wsl.DEFAULT_USER:
+            self._store.update_settings({"reboot_pending": False})
+            marker = False
         env: dict[str, Any] | None = None
         env_error = ""
-        if distro:
+        if distro and marker != "distro":
             try:
                 env = wsl.check_environment(distro)
             except wsl.WslError as exc:
@@ -148,13 +152,23 @@ class Api:
             wsl_action = "wsl_install"
         item("wsl", "WSL2 ist installiert", feature_ok, wsl_detail, wsl_action)
         if feature_ok or distro:
-            item(
-                "distro",
-                "Linux-Distribution",
-                bool(distro),
-                distro or "Ubuntu wird heruntergeladen und eingerichtet (einige Minuten).",
-                "distro_install",
-            )
+            if marker == "distro" and distro:
+                item(
+                    "distro",
+                    "Linux-Distribution",
+                    False,
+                    "Ubuntu ist installiert. Windows muss noch einmal neu starten.",
+                    "reboot",
+                )
+                distro = None  # the later steps would run as the wrong user
+            else:
+                item(
+                    "distro",
+                    "Linux-Distribution",
+                    bool(distro),
+                    distro or "Ubuntu wird heruntergeladen und eingerichtet (einige Minuten).",
+                    "distro_install",
+                )
         if env is not None:
             packages_ok = env["python_ok"] and env["venv"] and env["bwrap"] and env["socat"]
             missing = []
@@ -275,7 +289,7 @@ class Api:
         if wsl.wsl_works():
             self._log(step, "WSL ist bereits aktiv, kein Neustart nötig.")
             return True
-        self._store.update_settings({"reboot_pending": True})
+        self._store.update_settings({"reboot_pending": "wsl"})
         self._log(step, "Fertig. Windows muss jetzt einmal neu starten.")
         return True
 
@@ -297,9 +311,17 @@ class Api:
             emit("Ubuntu wurde nicht gefunden.")
             return False
         code = wsl.stream_script(distro, wsl.FIRST_USER_SCRIPT, emit, user="root")
-        if code == 0:
-            wsl.terminate(distro)  # so that /etc/wsl.conf takes effect
-        return code == 0
+        if code != 0:
+            return False
+        wsl.shutdown()  # a changed default user only applies after the VM restarted
+        user = wsl.login_user(distro)
+        if user != wsl.DEFAULT_USER:
+            emit(f"Der Standardbenutzer ist noch '{user or '?'}'. Windows muss neu starten.")
+            self._store.update_settings({"reboot_pending": "distro"})
+            return True
+        self._store.update_settings({"reboot_pending": False})
+        emit("Ubuntu ist bereit.")
+        return True
 
     def restart_windows(self) -> bool:
         try:
@@ -399,6 +421,9 @@ class Api:
         settings = self._store.settings()
         distro = wsl.choose_distro(wsl.list_distros(), settings.get("distro"))
         if not distro or not self._ready:
+            return {"ok": False, "error": "setup_required"}
+        if not wsl.saca_installed(distro):
+            self._ready = False
             return {"ok": False, "error": "setup_required"}
         title = "Demo"
         wsl_cwd = "~"

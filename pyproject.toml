@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "saca"  # Platzhalter-Name, siehe docs/projektauftrag.md. Darf nie "Claude Code" enthalten.
-version = "0.1.1"
+version = "0.1.2"
 description = "Eine Terminal-Oberfläche für das Claude Agent SDK (inoffiziell)."
 readme = "README.md"
 requires-python = ">=3.10"

@@ -322,6 +322,30 @@ def register_distro(on_line: Callable[[str], None]) -> bool:
     return bool(choose_distro(list_distros(), None))
 
 
+def shutdown() -> None:
+    """Stop the WSL VM completely (needed for a changed default user in /etc/wsl.conf)."""
+    try:
+        _run(["--shutdown"], timeout=60)
+    except WslError:
+        pass
+
+
+def login_user(distro: str) -> str:
+    try:
+        code, out = _run(["-d", distro, "--", "whoami"], timeout=60)
+    except WslError:
+        return ""
+    return out.strip().splitlines()[-1].strip() if code == 0 and out.strip() else ""
+
+
+def saca_installed(distro: str) -> bool:
+    try:
+        code, _ = run_script(distro, f'test -x "{SACA_VENV}/bin/saca"', timeout=60)
+    except WslError:
+        return False
+    return code == 0
+
+
 def terminate(distro: str) -> None:
     try:
         _run(["--terminate", distro], timeout=30)

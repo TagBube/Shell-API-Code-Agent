@@ -348,7 +348,7 @@ window.sacaEvent = (name, payload) => {
     $(".state", sess.tab).classList.add("ended");
     const banner = document.createElement("div");
     banner.className = "ended-banner";
-    banner.innerHTML = `<span>Sitzung beendet.</span><button class="btn primary small">${icon("refresh")}Neu starten</button>`;
+    banner.innerHTML = `<span>Sitzung beendet${payload.code ? ` (Code ${payload.code})` : ""}.</span><button class="btn primary small">${icon("refresh")}Neu starten</button>`;
     $("button", banner).onclick = () => restartSession(sess);
     $(".term-wrap", sess.node).appendChild(banner);
   } else if (name === "update_progress") {
@@ -366,8 +366,11 @@ window.sacaEvent = (name, payload) => {
     appendLog(payload.line);
   } else if (name === "setup_done") {
     S.setupBusy = null;
+    const afterWsl = payload.ok && payload.step === "wsl_install";
     toast(payload.ok ? "Schritt abgeschlossen." : "Der Schritt ist fehlgeschlagen. Details im Protokoll.", payload.ok ? "" : "err");
-    runSetupCheck();
+    runSetupCheck().then(() => {
+      if (afterWsl && S.setup && S.setup.items.some((i) => i.action === "reboot")) runStep("wsl", "reboot");
+    });
   }
 };
 
