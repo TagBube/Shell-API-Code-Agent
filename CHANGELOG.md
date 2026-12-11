@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- feat: Launcher: Updater in den Einstellungen (sucht auf der GitHub-Releases-Seite nach `saca-setup-<version>.exe`, lädt nur von dort, prüft die SHA-256-Prüfsumme sofern GitHub sie liefert, startet den Installer); Credits für die TagBube-Organisation im Über-Tab
 - feat: Windows-Launcher (`launcher/`): eigenes Fenster mit Projekte-Übersicht, Einstellungen mit API-Schlüsselprofilen (Windows-Anmeldeinformationsspeicher), Einrichtungs-Assistent für WSL2 und Terminal-Tabs; Installer `saca-setup-<version>.exe` (Inno Setup, pro Benutzer)
 - feat: Startmodell und Budget über `SACA_MODEL` und `SACA_BUDGET_USD`
 - chore: Version 0.1.0

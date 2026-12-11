@@ -229,6 +229,11 @@ select { min-width: 240px; }
 .about .notice { color: var(--warn); }
 .links { margin: 10px 0 0; padding-left: 18px; display: grid; gap: 4px; }
 
+.progress { height: 8px; border-radius: 6px; background: #0f171b; overflow: hidden; margin: 10px 0; }
+.progress .bar { height: 100%; width: 0; background: var(--accent); transition: width 0.15s; }
+#update-notes { margin: 10px 0 0; max-height: 140px; }
+.card p + p { margin-top: 8px; }
+
 /* ---------------------------------------------------------------- sessions */
 #view-sessions { flex-direction: column; background: var(--bg); }
 .session { display: none; flex-direction: column; flex: 1; min-height: 0; }

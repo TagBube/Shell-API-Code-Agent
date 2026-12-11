@@ -15,7 +15,7 @@ import webbrowser
 from pathlib import Path
 from typing import Any
 
-from . import APP_NAME, __version__, keystore, wsl
+from . import APP_NAME, __version__, keystore, updater, wsl
 from .paths import bundled_wheel, data_dir, wheel_version
 from .store import MODELS, Store, StoreError
 from .terminal import PtySession
@@ -38,6 +38,8 @@ class Api:
         self._sessions: dict[str, PtySession] = {}
         self._setup_busy = threading.Lock()
         self._ready = False
+        self._update: dict[str, Any] | None = None
+        self._updating = False
 
     # ------------------------------------------------------------ plumbing
     def attach(self, window: Any) -> None:
@@ -408,6 +410,51 @@ class Api:
 
     def clipboard_write(self, text: str) -> bool:
         return clipboard_set(text)
+
+    # ------------------------------------------------------------ updates
+    def update_check(self) -> dict[str, Any]:
+        try:
+            result = updater.check(__version__)
+        except updater.UpdateError as exc:
+            return {"ok": False, "error": str(exc)}
+        self._update = result["update"]
+        return {"ok": True, "current": __version__, "update": self._update}
+
+    def update_install(self) -> dict[str, Any]:
+        info = self._update
+        if not info:
+            return {"ok": False, "error": "Es ist kein Update ausgewählt."}
+        if self._updating:
+            return {"ok": False, "error": "Der Download läuft bereits."}
+        self._updating = True
+        threading.Thread(target=self._update_worker, args=(info,), daemon=True).start()
+        return {"ok": True}
+
+    def _update_worker(self, info: dict[str, Any]) -> None:
+        try:
+            dest = data_dir() / "updates" / info["name"]
+            updater.download(
+                info["url"],
+                dest,
+                info.get("sha256"),
+                progress=lambda done, total: self._emit(
+                    "update_progress", {"done": done, "total": total}
+                ),
+            )
+            self.shutdown()
+            flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(
+                subprocess, "CREATE_NEW_PROCESS_GROUP", 0
+            )
+            subprocess.Popen([str(dest)], creationflags=flags, close_fds=True)  # noqa: S603
+            self._emit("update_ready", {})
+            if self._window is not None:
+                self._window.destroy()
+        except updater.UpdateError as exc:
+            self._emit("update_failed", {"error": str(exc)})
+        except OSError:
+            self._emit("update_failed", {"error": "Der Installer konnte nicht gestartet werden."})
+        finally:
+            self._updating = False
 
     def open_url(self, url: str) -> bool:
         if url.startswith(ALLOWED_URL_PREFIXES):

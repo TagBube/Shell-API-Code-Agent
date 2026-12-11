@@ -351,6 +351,17 @@ window.sacaEvent = (name, payload) => {
     banner.innerHTML = `<span>Sitzung beendet.</span><button class="btn primary small">${icon("refresh")}Neu starten</button>`;
     $("button", banner).onclick = () => restartSession(sess);
     $(".term-wrap", sess.node).appendChild(banner);
+  } else if (name === "update_progress") {
+    const pct = payload.total ? Math.round((payload.done / payload.total) * 100) : 0;
+    $("#update-bar").style.width = `${pct}%`;
+    $("#update-status").textContent = `Lade herunter … ${pct} %`;
+  } else if (name === "update_ready") {
+    $("#update-status").textContent = "Installer gestartet. Das Fenster schließt sich.";
+  } else if (name === "update_failed") {
+    $("#update-progress").classList.add("hidden");
+    $("#btn-update-install").disabled = false;
+    $("#update-status").textContent = "Update fehlgeschlagen.";
+    toast(payload.error, "err");
   } else if (name === "setup_log") {
     appendLog(payload.line);
   } else if (name === "setup_done") {
@@ -486,6 +497,8 @@ function bindSettings() {
   $("#set-distro").onchange = async (e) => { S.setup = await api().set_distro(e.target.value); renderSetup(); renderSettings(); };
   $("#btn-add-key").onclick = addKey;
   $("#btn-open-setup").onclick = openSetup;
+  $("#btn-update-check").onclick = () => checkUpdate(false);
+  $("#btn-update-install").onclick = installUpdate;
   $("#btn-open-data").onclick = () => api().open_data_dir();
   $("#btn-diagnostics").onclick = async () => { await api().clipboard_write(await api().diagnostics()); toast("Diagnose kopiert."); };
   document.body.addEventListener("click", (e) => {
@@ -495,6 +508,46 @@ function bindSettings() {
   document.body.addEventListener("click", (e) => {
     if (e.target.closest("#dlg-eye")) { const f = $("#dlg-key"); f.type = f.type === "password" ? "text" : "password"; }
   });
+}
+
+async function checkUpdate(silent = false) {
+  const btn = $("#btn-update-check");
+  btn.disabled = true;
+  $("#update-status").textContent = "Suche …";
+  const res = await api().update_check();
+  btn.disabled = false;
+  const box = $("#update-box");
+  if (!res.ok) {
+    box.classList.add("hidden");
+    $("#update-status").innerHTML = `Installierte Version: <span id="update-current">${esc(S.state.version)}</span>`;
+    if (!silent) toast(res.error, "warn");
+    return;
+  }
+  if (!res.update) {
+    box.classList.add("hidden");
+    $("#update-status").innerHTML = `Du bist auf dem neuesten Stand (<span id="update-current">${esc(S.state.version)}</span>).`;
+    return;
+  }
+  const u = res.update;
+  $("#update-status").textContent = `Neue Version verfügbar: ${u.version}`;
+  $("#update-title").textContent = `Version ${u.version}${u.prerelease ? " (Vorabversion)" : ""}`;
+  $("#update-meta").textContent = `${u.name}${u.size ? " · " + (u.size / 1048576).toFixed(1) + " MB" : ""}${u.sha256 ? " · Prüfsumme wird geprüft" : ""}`;
+  $("#update-notes").textContent = u.notes || "";
+  $("#update-notes").classList.toggle("hidden", !u.notes);
+  box.classList.remove("hidden");
+}
+
+async function installUpdate() {
+  const ok = await confirmDialog(
+    "Update installieren?",
+    `Der Installer wird heruntergeladen und gestartet, dieses Fenster schließt sich dabei.${S.sessions.size ? " Offene Sitzungen werden beendet." : ""}`,
+    "Installieren",
+  );
+  if (!ok) return;
+  $("#btn-update-install").disabled = true;
+  $("#update-progress").classList.remove("hidden");
+  const res = await api().update_install();
+  if (!res.ok) { toast(res.error, "err"); $("#btn-update-install").disabled = false; }
 }
 
 async function saveSettings(changes) {
@@ -511,6 +564,8 @@ function applyState(res) {
   renderSettings();
   $("#version").textContent = `Version ${S.state.version}`;
   $("#about-version").textContent = S.state.version;
+  const uc = $("#update-current");
+  if (uc) uc.textContent = S.state.version;
 }
 
 async function init() {
@@ -533,6 +588,7 @@ async function init() {
   window.addEventListener("resize", () => { const s = S.sessions.get(S.tab); if (s) fitSession(s); });
 
   applyState(await api().state());
+  checkUpdate(true);
   const start = await api().start_page();
   go(["projects", "settings", "about"].includes(start) ? start : "projects");
   const res = await runSetupCheck();

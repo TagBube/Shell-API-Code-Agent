@@ -55,5 +55,6 @@ Eigenständiges Programm (pywebview mit WebView2, xterm.js, pywinpty). Es ist **
 - `terminal.py`: startet `wsl.exe ... saca` in einem ConPTY und reicht die Ausgabe an xterm.js weiter.
 - `keystore.py`: Schlüsselprofile im Windows-Anmeldeinformationsspeicher. Der Schlüssel geht nur als Umgebungsvariable (`WSLENV`) in die Sitzung, nie in Dateien, nie in die Oberfläche (diese sieht nur die letzten vier Zeichen).
 - `api.py`: einzige Brücke zwischen Oberfläche und Python. `store.py`: Einstellungen und Projekte als JSON unter `%APPDATA%\saca-launcher`.
+- `updater.py`: fragt `api.github.com/repos/TagBube/Shell-API-Code-Agent/releases` ab (ohne Login, solange das Repo privat ist kommt 404 und die Oberfläche meldet es freundlich), akzeptiert nur Assets `saca-setup-<version>.exe` unter `github.com/TagBube/.../releases/download/`, prüft die SHA-256 (`digest` der API) und startet den Installer; derselbe `AppId` aktualisiert die Installation an Ort und Stelle.
 - Das Claude Agent SDK und die CLI sind nicht Teil der Exe, sie kommen beim Einrichten per pip aus PyPI.
 - Bauen: `launcher/packaging/build.ps1` (PyInstaller, danach Inno Setup). Ausgabe `dist/saca-setup-<version>.exe`, unsigniert (SmartScreen-Warnung).

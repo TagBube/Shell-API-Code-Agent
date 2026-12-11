@@ -101,6 +101,20 @@
           </section>
 
           <section class="card">
+            <div class="card-head">
+              <div><h2>Updates</h2><p class="hint" id="update-status">Installierte Version: <span id="update-current"></span></p></div>
+              <button class="btn ghost small" id="btn-update-check"><i data-icon="refresh"></i>Nach Updates suchen</button>
+            </div>
+            <div id="update-box" class="hidden">
+              <div class="row active"><div class="grow"><div class="title" id="update-title"></div><div class="meta" id="update-meta"></div></div>
+                <button class="btn primary small" id="btn-update-install">Herunterladen und installieren</button></div>
+              <div class="progress hidden" id="update-progress"><div class="bar" id="update-bar"></div></div>
+              <pre class="log" id="update-notes"></pre>
+            </div>
+            <p class="hint">Die Suche nutzt die öffentlichen Veröffentlichungen auf GitHub, es werden keine Daten von dir gesendet. Der Installer wird nach dem Download auf seine Prüfsumme kontrolliert, soweit GitHub sie liefert.</p>
+          </section>
+
+          <section class="card">
             <div class="card-head"><div><h2>Daten und Diagnose</h2></div></div>
             <div class="actions left">
               <button class="btn ghost small" id="btn-open-data"><i data-icon="folder"></i>Einstellungsordner öffnen</button>
@@ -123,6 +137,7 @@
           </section>
           <section class="card">
             <div class="card-head"><div><h2>Credits und Richtlinien</h2></div></div>
+            <p>Entwickelt von <strong>TagBube</strong> (<a href="#" data-url="https://github.com/TagBube">GitHub-Organisation</a>) als offenes Projekt unter MIT-Lizenz. Mitmachen ist willkommen.</p>
             <p>Dieses Projekt steht in keiner Verbindung zu Anthropic. Powered by Claude. Claude ist eine Marke von Anthropic.</p>
             <ul class="links">
               <li><a href="#" data-url="https://code.claude.com/docs/en/agent-sdk/overview#branding-guidelines">Branding guidelines des Claude Agent SDK</a></li>
