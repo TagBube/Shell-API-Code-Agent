@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import getpass
 import re
+import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
@@ -82,6 +83,9 @@ def keyring_set(key: str) -> bool:
 
 
 def ask_for_key() -> str | None:
+    # Without a terminal getpass can block or exit silently: do not ask, fail with a message.
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        return None
     try:
         value = getpass.getpass("Anthropic API-Key (Eingabe bleibt unsichtbar): ")
     except (EOFError, KeyboardInterrupt):

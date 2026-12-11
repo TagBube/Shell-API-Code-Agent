@@ -66,3 +66,15 @@ def test_key_source_guard():
     for bad in ("none", "/login managed key", "apiKeyHelper", ""):
         with pytest.raises(auth.AuthError):
             auth.check_key_source(bad)
+
+
+def test_ask_for_key_without_terminal_does_not_prompt(monkeypatch):
+    class NoTty:
+        def isatty(self):
+            return False
+
+    monkeypatch.setattr("sys.stdin", NoTty())
+    monkeypatch.setattr(
+        "getpass.getpass", lambda *a, **k: pytest.fail("getpass must not be called without a tty")
+    )
+    assert auth.ask_for_key() is None

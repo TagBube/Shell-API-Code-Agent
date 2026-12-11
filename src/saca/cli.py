@@ -59,6 +59,8 @@ def _pick_project(store: Store) -> Path | None:
 
 
 def _ask_trust(folder: Path) -> bool:
+    if not sys.stdin.isatty():
+        return False  # no terminal: cannot ask, so do not trust
     print(f"\nDem Ordner {folder} vertrauen?")
     found = project_files_of_interest(folder)
     if found:
