@@ -42,7 +42,7 @@ class Ui:
     ) -> None:
         c = self.console
         c.print()
-        c.print(Text.assemble(("  saca", "bold accent"), ("  ·  Powered by Claude", "muted")))
+        c.print(Text.assemble(("  saca", "bold accent"), ("  ·  Shell API Code Agent", "muted")))
         c.print(f"  [muted]{short_path(folder)}  ·  {short_model(model)}  ·  Key: {key_source}[/]")
         if demo:
             c.print("  [warn]Demo-Modus: Skript statt Modell, keine API-Aufrufe.[/]")

@@ -1,6 +1,6 @@
 # Shell API Code Agent (Arbeitsname `saca`)
 
-Terminal-Oberfläche für das Claude Agent SDK, die über den API-Key der jeweiligen Person läuft. Inoffizielles Projekt, Powered by Claude.
+Terminal-Oberfläche für das Claude Agent SDK, die über den API-Key der jeweiligen Person läuft. Inoffizielles Projekt, nicht von Anthropic.
 
 Der verbindliche Projektauftrag steht in `docs/projektauftrag.md` (Abschnitte 1–7). Details und Entscheidungen: `docs/` (wird nicht automatisch geladen, bei Bedarf lesen).
 

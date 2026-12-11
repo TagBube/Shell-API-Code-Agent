@@ -19,7 +19,7 @@ from .sandbox import missing_sandbox_tools
 from .ui import Ui, short_path
 
 USAGE = """\
-saca – Terminal-Oberfläche für das Claude Agent SDK. Powered by Claude.
+saca – Terminal-Oberfläche für das Claude Agent SDK (inoffiziell).
 
   saca                      im aktuellen Ordner starten
   saca <name|pfad>          Projekt (Shortcut) oder Ordner öffnen

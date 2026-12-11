@@ -1,8 +1,8 @@
-<p align="center"><img src="assets/logo.svg" alt="saca – Powered by Claude" width="420"></p>
+<p align="center"><img src="assets/logo.svg" alt="saca – Shell API Code Agent" width="420"></p>
 
 # Shell API Code Agent (`saca`)
 
-Eine Terminal-Oberfläche für das Claude Agent SDK. Powered by Claude.
+Eine Terminal-Oberfläche für das Claude Agent SDK.
 
 > **Inoffizielles Projekt, nicht von Anthropic entwickelt oder unterstützt.**
 > `saca` ist ein Arbeitsname (Shell API Code Agent) und kann sich noch ändern.
@@ -85,3 +85,14 @@ Die Nutzung unterliegt Anthropics [Commercial Terms](https://www.anthropic.com/l
 
 ## Lizenz und Mitmachen
 Eigener Code unter MIT-Lizenz (siehe [LICENSE](LICENSE)). Änderungen bitte über Feature-Branch und Pull Request mit Review, kleine Commits mit Präfix (`feat:`, `fix:`, `docs:`, `test:`, `chore:`). Entwicklung: `pip install -e ".[dev]"`, dann `pytest` und `ruff check .`. Der ursprüngliche Projektauftrag liegt in [docs/projektauftrag.md](docs/projektauftrag.md). Sicherheitslücken bitte gemäß [SECURITY.md](SECURITY.md) melden.
+
+## Credits und Richtlinien
+`saca` ist ein eigenständiges Projekt und steht in keiner Verbindung zu Anthropic. Es nutzt das Claude Agent SDK und läuft über den API-Key der jeweiligen Person. Powered by Claude.
+
+Namensgebung, Gestaltung und Nutzung orientieren sich an diesen Anthropic-Quellen:
+- [Branding guidelines des Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/overview#branding-guidelines): eigener Name und eigene Gestaltung, kein „Claude Code", keine nachgeahmte Optik; „Powered by Claude" ist als Zusatz erlaubt
+- [Commercial Terms](https://www.anthropic.com/legal/commercial-terms) und [Credit Terms](https://www.anthropic.com/legal/credit-terms)
+- [Usage Policy](https://www.anthropic.com/legal/aup)
+- [Claude Agent SDK Überblick](https://code.claude.com/docs/en/agent-sdk/overview)
+
+Claude ist eine Marke von Anthropic.

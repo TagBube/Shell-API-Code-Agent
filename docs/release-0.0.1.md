@@ -1,6 +1,6 @@
 # saca 0.0.1 (Vorabversion)
 
-Erste lauffähige Version von **Shell API Code Agent (`saca`)**: eine Terminal-Oberfläche für das Claude Agent SDK. Powered by Claude. Inoffizielles Projekt, nicht von Anthropic entwickelt oder unterstützt.
+Erste lauffähige Version von **Shell API Code Agent (`saca`)**: eine Terminal-Oberfläche für das Claude Agent SDK. Inoffizielles Projekt, nicht von Anthropic entwickelt oder unterstützt.
 
 ## Enthalten
 - Anmeldung nur über den eigenen API-Key (Umgebungsvariable, Schlüsselbund oder Abfrage), kein Fallback auf einen claude.ai-Login
