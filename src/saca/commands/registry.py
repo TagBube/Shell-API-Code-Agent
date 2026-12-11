@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from ..agent import Session
+from ..agent import Session, SessionInfo, list_project_sessions
 from ..ui import Ui
 
 
@@ -21,6 +21,9 @@ class CommandContext:
     trusted: bool
     permissions: Any = None  # PermissionManager (cleared on /clear)
     demo: bool = False
+    # set by the REPL: runs a prompt as a normal turn (used by /compact)
+    run_prompt: Callable[[str], Awaitable[None]] | None = None
+    list_sessions: Callable[[Path], list[SessionInfo]] = list_project_sessions
 
 
 Handler = Callable[[CommandContext, str], Awaitable[bool]]  # returns True to exit

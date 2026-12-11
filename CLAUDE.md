@@ -2,7 +2,7 @@
 
 Terminal-Oberfläche für das Claude Agent SDK, die über den API-Key der jeweiligen Person läuft. Inoffizielles Projekt, Powered by Claude.
 
-Der verbindliche Projektauftrag steht in `README.md` (Abschnitte 1–7). Details und Entscheidungen: `docs/` (wird nicht automatisch geladen, bei Bedarf lesen).
+Der verbindliche Projektauftrag steht in `docs/projektauftrag.md` (Abschnitte 1–7). Details und Entscheidungen: `docs/` (wird nicht automatisch geladen, bei Bedarf lesen).
 
 ## Befehle
 - Installation: `pip install -e ".[dev]"` (Linux/macOS/WSL2, Python 3.10+)
@@ -20,4 +20,4 @@ Der verbindliche Projektauftrag steht in `README.md` (Abschnitte 1–7). Details
 - Antworten und Doku auf Deutsch, Code und Bezeichner auf Englisch.
 
 ## Arbeitsweise
-Meilensteine laut README Abschnitt 4: nach jedem anhalten, berichten, Freigabe abwarten.
+Meilensteine laut Projektauftrag Abschnitt 4: nach jedem anhalten, berichten, Freigabe abwarten.

@@ -1,6 +1,6 @@
 # Sicherheit
 
-Grundlage: README Abschnitt 3.3. Stand: Meilenstein 3.
+Grundlage: Projektauftrag Abschnitt 3.3. Stand: Meilenstein 3.
 
 ## Schichten
 | Schicht | Schutz | Grenze |

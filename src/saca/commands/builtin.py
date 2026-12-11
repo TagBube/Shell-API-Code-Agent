@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 from ..config import MODELS
 from ..costs import format_usd
 from ..ui import short_model, short_path
@@ -106,6 +108,53 @@ async def status(ctx: CommandContext, args: str) -> bool:
             ("Sitzung", s.session_id or "—"),
         ]
     )
+    return False
+
+
+@command("compact", "Kontext verdichten", "[Hinweise]")
+async def compact(ctx: CommandContext, args: str) -> bool:
+    if ctx.run_prompt is None:
+        ctx.ui.error("/compact ist hier nicht verfügbar.")
+        return False
+    await ctx.run_prompt(f"/compact {args}".strip())
+    return False
+
+
+def _age(last_modified_ms: int) -> str:
+    seconds = max(time.time() - last_modified_ms / 1000, 0)
+    for limit, unit, div in ((3600, "Min.", 60), (86400, "Std.", 3600)):
+        if seconds < limit:
+            return f"vor {max(int(seconds // div), 1)} {unit}"
+    return f"vor {int(seconds // 86400)} Tg."
+
+
+@command("resume", "Frühere Sitzung fortsetzen", "[Nummer]")
+async def resume(ctx: CommandContext, args: str) -> bool:
+    try:
+        sessions = ctx.list_sessions(ctx.folder)
+    except Exception as exc:  # unreadable session store etc.
+        ctx.ui.error(f"Sitzungen nicht lesbar: {type(exc).__name__}")
+        return False
+    if not sessions:
+        ctx.ui.notice("Keine früheren Sitzungen in diesem Ordner.")
+        return False
+    if not args:
+        ctx.ui.table(
+            [
+                (str(i), f"{_age(s.last_modified_ms)}  {s.summary[:70] or '(ohne Titel)'}")
+                for i, s in enumerate(sessions, 1)
+            ]
+        )
+        ctx.ui.notice(
+            "Fortsetzen mit /resume <Nummer>. Es erscheinen alle Sitzungen dieses Ordners."
+        )
+        return False
+    if not args.isdigit() or not 1 <= int(args) <= len(sessions):
+        ctx.ui.error(f"Keine Sitzung mit Nummer {args}. /resume zeigt die Liste.")
+        return False
+    chosen = sessions[int(args) - 1]
+    await ctx.session.resume(chosen.session_id)
+    ctx.ui.notice(f"Sitzung fortgesetzt: {chosen.summary[:60] or chosen.session_id}")
     return False
 
 

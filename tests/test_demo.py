@@ -90,3 +90,9 @@ async def test_interrupt_ends_turn_aborted(tmp_path):
         if isinstance(e, TextDelta):
             await backend.interrupt()
     assert isinstance(events[-1], TurnEnd) and events[-1].aborted
+
+
+async def test_demo_compact(tmp_path):
+    session, _ = make(tmp_path)
+    events = await run(session, "/compact")
+    assert any(isinstance(e, Notice) and "verdichtet" in e.text for e in events)

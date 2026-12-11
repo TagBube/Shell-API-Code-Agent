@@ -1,154 +1,77 @@
-# Shell-API-Code-Agent
-A code agent for the shell powered by the api of your choice
+# saca
 
+Eine Terminal-Oberfläche für das Claude Agent SDK. Powered by Claude.
 
+> **Inoffizielles Projekt, nicht von Anthropic entwickelt oder unterstützt.**
+> `saca` ist ein Arbeitsname (Shell API Code Agent) und kann sich noch ändern.
 
-# Projektauftrag: Terminal-Coding-Agent auf Basis des Claude Agent SDK
+Du öffnest einen Projektordner, `CLAUDE.md` wird gelesen, und du arbeitest interaktiv mit dem Modell. Änderungen und Befehle werden vorher abgefragt, Antworten und Tool-Aufrufe erscheinen live, und der Verbrauch ist immer sichtbar.
 
-Shell API Code Agent ist ein Platzhalter für den Projektnamen. Er darf weder "Claude Code" noch "Claude Code Agent" enthalten.
+## Voraussetzungen
+- Python 3.10 oder neuer
+- ein **eigener** Anthropic API-Key (kein claude.ai-Login, keine Abo-Limits) und ein Konto mit API-Guthaben
+- Linux oder macOS. Unter Windows nur über **WSL2**.
+- Unter Linux/WSL2: `bubblewrap` und `socat` für die Sandbox
+  (`sudo apt-get install bubblewrap socat`)
 
-## 1. Ziel
-
-Eine eigene, quelloffene Terminal-Oberfläche für das Claude Agent SDK. Sie läuft über den API-Key der jeweiligen Person und fühlt sich in der Bedienung vertraut an:
-
-- Projektordner öffnen, `CLAUDE.md` und Dokumentation einlesen
-- interaktiv arbeiten, mit Rückfragen vor Änderungen
-- gestreamte Antworten und sichtbare Tool-Aufrufe
-- Kosten jederzeit im Blick <- Vielleicht sogar mit einem Limit Balken wie in der Claude app in den einstellungen
-
-Nicht-Ziele für Version 1: IDE-Plugin, Web-Oberfläche, eigene Agent-Schleife, eigene Datei- oder Shell-Tools.
-
-## 2. Rechtliche Leitplanken (verbindlich)
-
-Stand 11.12.2026. Keine Rechtsberatung.
-
-1. Anthropic verbietet mit ihren sachen Konkurrenzprodukte zu entwickeln. Erwähnung das man eine Offizielles Abo bei Anthropic braucht welches Api Tokens besitzt. <- Nicht Verbindlich geklärt aber extra anmerkung
-2. Das Projekt wird nicht als "Clone", "Ersatz" oder "Alternative" zu Claude Code beschrieben.
-3. Eigener Name, eigenes Logo, eigene Farben und Texte. Keine ASCII-Art oder Gestaltung, die Claude Code nachahmt.
-4. Erlaubt ist ein Zusatz wie "Powered by Claude".
-5. Nur API-Key. Kein claude.ai-Login und keine Nutzung von Abo-Limits. Automatisches Erweitern von API tokens (automatisches Nachkaufen) ist standartmäßig aus. Auch wenn der nutzer das auf der Claude Console so eingerichtet hat. (Absicherung das wegen uns keine Kosten enstehen)
-6. Kein Reverse Engineering, kein Code aus Claude Code übernehmen. Grundlage ist ausschließlich die öffentliche SDK-Dokumentation.
-7. Das SDK und das mitgelieferte CLI nicht ins Repo kopieren, sondern nur als Abhängigkeit installieren. Für ihre Nutzung gelten Anthropics Commercial Terms.
-8. Keys und Guthaben werden nicht an Dritte weitergegeben. Jede Person nutzt ihren eigenen Key.
-
-Quellen:
-- https://www.anthropic.com/legal/commercial-terms
-- https://www.anthropic.com/legal/credit-terms
-- https://code.claude.com/docs/en/agent-sdk/overview
-
-## 3. Technik
-
-- Python 3.10+, Paket `claude-agent-sdk`, `ClaudeSDKClient`
-- Vorschlag für die Oberfläche: `prompt_toolkit` (Eingabe) und `rich` (Ausgabe)
-- Plattformen: Linux, macOS, Windows nur über WSL2
-- Vor dem Programmieren die aktuelle SDK-Doku prüfen. Wo sie diesem Auftrag widerspricht, nachfragen.
-
-### 3.1 Anmeldung
-- Reihenfolge: Umgebungsvariable `ANTHROPIC_API_KEY`, sonst System-Schlüsselbund (`keyring`), sonst beim Start abfragen.
-- **Ohne gültigen API-Key startet das Programm nicht.** Es darf nie auf einen vorhandenen claude.ai-Login zurückfallen, sonst gehen die Chat-Limits drauf.
-- `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN` und `CLAUDE_CODE_USE_BEDROCK/VERTEX/FOUNDRY` für den Agent-Prozess neutralisieren, weil sie die Anmeldung verändern können.
-- `/status` zeigt, welche Anmeldung aktiv ist. Dafür einen Test schreiben.
-- Der Key erscheint nie in Logs, Fehlermeldungen oder Sitzungsdateien.
-
-### 3.2 SDK-Konfiguration
-- `system_prompt={"type": "preset", "preset": "claude_code"}`
-- `setting_sources=["project"]`, damit `CLAUDE.md` geladen wird
-- `include_partial_messages=True` für Streaming
-- `permission_mode="default"`, `bypassPermissions` wird nicht angeboten
-- `docs/` wird nicht automatisch gelesen: In `CLAUDE.md` darauf verweisen.
-
-### 3.3 Rechte und Sicherheit
-- Rückfragen laufen über `can_use_tool`. Tools, die nachfragen sollen, dürfen **nicht** in `allowed_tools` stehen.
-- Auch die Rückfragen des Modells (`AskUserQuestion`) dort beantworten.
-- Auswahl bei Rückfragen: einmal erlauben, für diese Sitzung erlauben, ablehnen mit Begründung.
-- `git push` zusätzlich per `PreToolUse`-Hook abfangen. Das ist nur ein Komfortschutz, die eigentliche Grenze ist die Sandbox.
-- Sandbox aktivieren mit `failIfUnavailable: true` und `allowUnsandboxedCommands: false`. Prüfen, wie das Python-SDK diese Optionen durchreicht.
-- `ANTHROPIC_API_KEY` für Sandbox-Befehle ausblenden (`sandbox.credentials.envVars`, Modus `deny`). Testen, dass `env` im Agenten den Key nicht zeigt.
-- Die Sandbox deckt nur Shell-Befehle ab. Datei-Tools außerhalb des Projektordners müssen nachfragen oder blockiert werden.
-- **Fremde Repos:** Projekteinstellungen können Hooks und Freigaben enthalten. Beim ersten Öffnen eines Ordners nach Vertrauen fragen und ohne Zustimmung nichts daraus laden.
-
-### 3.4 Befehle
-
-| Befehl | Funktion | Umsetzung |
-|---|---|---|
-| `/help` | Befehle anzeigen | eigene Liste |
-| `/model` | Modell anzeigen und wechseln | `set_model()` |
-| `/clear` | neue Unterhaltung | neue SDK-Sitzung |
-| `/cost` | Verbrauch und Schätzung | `ResultMessage` (`model_usage`, `total_cost_usd`) |
-| `/status` | Ordner, Modell, Anmeldung, Budget | eigene Anzeige |
-| `/compact` | Kontext verdichten | Befehl ans SDK weiterreichen |
-| `/resume` | Sitzung fortsetzen | Option `resume` |
-| `/exit` | beenden | |
-
-`Ctrl+C` bricht die laufende Antwort ab (`interrupt()`), ohne das Programm zu beenden.
-
-### 3.5 Modelle und Kosten
-- Standard: `claude-sonnet-5-5`. Wählbar: `claude-opus-5-5`, `claude-haiku-5-5`.
-- Budget pro Sitzung, einstellbar, Standard 2 $. Bei 80 % warnen, bei 100 % stoppen.
-- `max_budget_usd` und die angezeigten Kosten sind clientseitige Schätzungen und können überschritten werden. Die harte Grenze ist das Ausgabenlimit des Workspace in der Console.
-- `total_cost_usd` ist im Streaming-Modus kumuliert, Werte also nicht aufaddieren.
-
-## 4. Meilensteine
-
-Nach jedem Meilenstein anhalten, kurz berichten und auf Freigabe warten.
-
-| Nr. | Inhalt | Fertig, wenn |
-|---|---|---|
-| 1 | Architektur und Repo-Gerüst | Plan freigegeben, Tests laufen in CI |
-| 2 | Key, Projektordner, REPL, Streaming | Gespräch über mehrere Runden funktioniert |
-| 3 | Rückfragen, Sandbox, Vertrauensabfrage | Sicherheitstests grün |
-| 4 | `/help`, `/model`, `/clear`, `/cost`, `/status`, Budget | alle Befehle getestet |
-| 5 | `/compact`, `/resume`, Feinschliff, README | frische Installation klappt nach README |
-
-## 5. Regeln fürs Repository
-
-### Struktur
+## Installation und erster Start
+```bash
+git clone <repo-url> saca && cd saca
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e .
+saca demo        # Oberfläche ohne Key ausprobieren (Skript, kein Netz)
+cd /pfad/zu/deinem/projekt
+saca             # echter Start
 ```
-README.md  CLAUDE.md  LICENSE  SECURITY.md  CHANGELOG.md
-pyproject.toml  .gitignore
-src/<name>/    cli.py  repl.py  commands/  permissions.py  auth.py  costs.py  config.py
-tests/
-docs/          architektur.md  sicherheit.md  entscheidungen.md
-.github/workflows/ci.yml
+Beim ersten Öffnen eines Ordners fragt `saca`, ob du ihm vertraust. Erst dann werden `CLAUDE.md` und Projekteinstellungen geladen.
+
+**Projekt-Shortcuts**
+```bash
+saca add meinprojekt ~/code/projekt   # registrieren (ohne Pfad: aktueller Ordner)
+saca meinprojekt                      # startet direkt im Projekt-Root
+saca list                             # alle Projekte
+saca remove meinprojekt
 ```
 
-### Git
-- `main` bleibt lauffähig. Änderungen über Feature-Branch und Pull Request, mit Review durch eine zweite Person.
-- Kleine Commits mit Präfix `feat:`, `fix:`, `docs:`, `test:`, `chore:`.
-- Kein Push ohne ausdrückliche Bestätigung.
-- `.gitignore`: `.env*`, virtuelle Umgebungen, Caches, Sitzungs- und Logdateien.
-- Landet doch ein Key im Repo: sofort in der Console widerrufen.
+## API-Key
+Den Key erzeugst du in der [Anthropic Console](https://console.anthropic.com/). Reihenfolge beim Start:
+1. Umgebungsvariable `ANTHROPIC_API_KEY`
+2. System-Schlüsselbund (`keyring`)
+3. Abfrage beim Start (optional im Schlüsselbund speichern)
 
-### Qualität
-- Tests mit `pytest`, Linting und Format mit `ruff`.
-- Tests und CI machen keine echten API-Aufrufe, das SDK wird gemockt.
-- Eigener Code unter MIT-Lizenz (Vorschlag), mit Hinweis, dass Abhängigkeiten eigene Bedingungen haben.
+Ohne gültigen Key startet das Programm nicht. Es fällt nie auf einen vorhandenen claude.ai-Login zurück: `saca` prüft beim Start der Sitzung, dass der Key verwendet wird, und bricht sonst ab. Der Key erscheint nicht in Logs, Fehlermeldungen oder Sitzungsdateien und ist für Shell-Befehle des Agenten unsichtbar. Jede Person nutzt ihren eigenen Key.
 
-### Inhalt der CLAUDE.md
-- Zweck des Projekts in zwei Sätzen
-- Befehle für Installation, Test und Lint
-- Verweis auf `docs/` und diesen Auftrag
-- die Regeln aus den Abschnitten 2, 3.3 und 5
-- Doku und CHANGELOG bei jeder Verhaltensänderung mitpflegen
-- Antworten und Doku auf Deutsch, Code und Bezeichner auf Englisch
--Offene Frage: Startet das Programm jedesmal im projektordner um zum Kontext die Claudemd einzulesen, oder wird es gespeichert damit Nutzer direkt in ihrem Projektordner Starten können. (Bei Claude Code kann man ja direkt im Projektordner startenS)
+## Befehle
+| Befehl | Funktion |
+|---|---|
+| `/help` | Befehle anzeigen |
+| `/model [sonnet\|opus\|haiku]` | Modell anzeigen oder wechseln |
+| `/clear` | neue Unterhaltung (das Budget läuft weiter) |
+| `/cost` | Verbrauch je Modell und Schätzung |
+| `/status` | Ordner, Modell, Anmeldung, Budget |
+| `/budget [usd]` | Sitzungsbudget anzeigen oder setzen |
+| `/compact [Hinweise]` | Kontext verdichten |
+| `/resume [Nummer]` | frühere Sitzung dieses Ordners fortsetzen |
+| `/exit` | beenden |
 
-## 6. README
+`Ctrl+C` bricht die laufende Antwort ab, ohne das Programm zu beenden.
 
-1. Name und ein Satz: "Eine Terminal-Oberfläche für das Claude Agent SDK. Powered by Claude."
-2. Hinweis: "Inoffizielles Projekt, nicht von Anthropic entwickelt oder unterstützt."
-3. Voraussetzungen: Python 3.10+, eigener API-Key, unter Linux `bubblewrap` und `socat`
-4. Installation und erster Start
-5. API-Key: wo man ihn bekommt, wie er gespeichert wird
-6. Befehle (Tabelle)
-7. Kosten: Abrechnung über den eigenen Key, Anzeigen sind Schätzungen
-8. Sicherheit: was die Sandbox schützt und was nicht
-9. Datenschutz: Eingaben, gelesene Dateien und Befehlsausgaben gehen an die Anthropic API
-10. Bedingungen: Nutzung unterliegt Anthropics Commercial Terms und Usage Policy
-11. Lizenz und Mitmachen
+## Kosten
+Abgerechnet wird über deinen eigenen Key. Standardmodell ist `claude-sonnet-5-5`. Das Sitzungsbudget (Standard 2 $) warnt bei 80 % und sperrt weitere Anfragen bei 100 %. Der Balken in der Statuszeile zeigt den Stand. **Alle Anzeigen sind clientseitige Schätzungen** und können abweichen oder überschritten werden. Die verbindliche Grenze ist das Ausgabenlimit deines Workspace in der Console. Automatisches Nachkaufen von Guthaben solltest du dort deaktiviert lassen, `saca` löst es nie aus.
 
-## 7. Arbeitsweise für den Agenten, der das baut
+## Sicherheit
+- **Sandbox:** Shell-Befehle laufen eingesperrt. Ohne verfügbare Sandbox startet `saca` nicht.
+- **Rückfragen:** Nichts wird vorab erlaubt. Jede Änderung und jeder Befehl fragt: einmal erlauben, für diese Sitzung oder ablehnen (mit Begründung).
+- **Projektordner:** Datei-Zugriffe außerhalb des Ordners fragen immer.
+- **`git push`** wird blockiert (Komfortschutz, nicht die eigentliche Grenze).
 
-- Erst planen, dann auf Freigabe warten, dann Meilenstein für Meilenstein.
-- Bei Unklarheiten fragen, nichts erfinden. Unbekannte SDK-Funktionen in der Doku nachschlagen.
-- Nichts als fertig melden, was nicht getestet wurde.
+Was die Sandbox **nicht** schützt: Sie deckt nur Shell-Befehle ab. Wer unbedacht „ja" sagt, erlaubt die Aktion. Lies Rückfragen, vor allem bei fremden Ordnern. Details: [docs/sicherheit.md](docs/sicherheit.md).
+
+## Datenschutz
+Deine Eingaben, gelesene Dateien und Befehlsausgaben werden an die Anthropic API gesendet. Frühere Sitzungen speichert das SDK lokal. `saca` selbst schreibt keine Verlaufsdatei der Eingaben.
+
+## Bedingungen
+Die Nutzung unterliegt Anthropics [Commercial Terms](https://www.anthropic.com/legal/commercial-terms) und der Usage Policy. Du brauchst ein Anthropic-Konto mit API-Zugang. Das Claude Agent SDK und das mitgelieferte CLI sind nicht Teil dieses Repos, sondern werden als Abhängigkeit installiert und stehen unter deren eigenen Bedingungen.
+
+## Lizenz und Mitmachen
+Eigener Code unter MIT-Lizenz (siehe [LICENSE](LICENSE)). Änderungen bitte über Feature-Branch und Pull Request mit Review, kleine Commits mit Präfix (`feat:`, `fix:`, `docs:`, `test:`, `chore:`). Entwicklung: `pip install -e ".[dev]"`, dann `pytest` und `ruff check .`. Der ursprüngliche Projektauftrag liegt in [docs/projektauftrag.md](docs/projektauftrag.md). Sicherheitslücken bitte gemäß [SECURITY.md](SECURITY.md) melden.

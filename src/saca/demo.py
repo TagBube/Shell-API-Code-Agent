@@ -7,10 +7,11 @@ script. No network access, no API calls, nothing is changed on disk.
 from __future__ import annotations
 
 import asyncio
+import time
 from collections.abc import AsyncIterator
 from typing import Any
 
-from .agent import Event, SessionStart, TextDelta, ToolCall, TurnEnd
+from .agent import Event, Notice, SessionInfo, SessionStart, TextDelta, ToolCall, TurnEnd
 from .auth import Credentials
 from .costs import ModelUsageRow
 from .permissions import pre_tool_use_hook
@@ -23,6 +24,15 @@ EDIT_INPUT = {
     "old_string": "def greet():\n    print('hallo')",
     "new_string": "def greet(name: str) -> None:\n    print(f'hallo {name}')",
 }
+
+
+def demo_sessions(folder) -> list[SessionInfo]:
+    now = int(time.time() * 1000)
+    return [
+        SessionInfo("demo-3", "Funktion greet erweitern", now - 20 * 60_000),
+        SessionInfo("demo-2", "Tests für costs.py schreiben", now - 5 * 3_600_000),
+        SessionInfo("demo-1", "README überarbeiten", now - 3 * 86_400_000),
+    ]
 
 
 class DemoBackend:
@@ -68,6 +78,14 @@ class DemoBackend:
         self._turns += 1
         yield SessionStart("ANTHROPIC_API_KEY", self._model, "demo-session")
         lowered = prompt.lower()
+
+        if lowered.startswith("/compact"):
+            async for e in self._say("Ich fasse den bisherigen Verlauf zusammen."):
+                yield e
+            yield Notice("Kontext wurde verdichtet.")
+            self._cumulative += 0.02
+            yield TurnEnd(self._cumulative, False, "success", "demo-session")
+            return
 
         if "frage" in lowered:
             async for e in self._say("Ich habe eine Rückfrage, bevor ich anfange."):

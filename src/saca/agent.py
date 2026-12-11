@@ -16,7 +16,7 @@ from .costs import CostTracker, ModelUsageRow, format_usd, usage_rows_from_sdk
 
 SANDBOX_SETTINGS: dict[str, Any] = {
     "enabled": True,
-    "failIfUnavailable": True,  # no sandbox -> no start (README 3.3)
+    "failIfUnavailable": True,  # no sandbox -> no start (Projektauftrag 3.3)
     "allowUnsandboxedCommands": False,
     # Ask before shell commands instead of auto-approving them because they are sandboxed.
     "autoAllowBashIfSandboxed": False,
@@ -66,6 +66,24 @@ class TurnEnd:
 
 
 Event = SessionStart | TextDelta | ToolCall | Notice | ErrorEvent | TurnEnd
+
+
+@dataclass(frozen=True)
+class SessionInfo:
+    session_id: str
+    summary: str
+    last_modified_ms: int
+
+
+def list_project_sessions(folder: Path, limit: int = 10) -> list[SessionInfo]:
+    """Recent SDK sessions of a project folder, newest first."""
+    from claude_agent_sdk import list_sessions
+
+    infos = list_sessions(directory=str(folder), limit=limit)
+    return [
+        SessionInfo(i.session_id, (i.summary or i.first_prompt or "").strip(), i.last_modified)
+        for i in infos
+    ]
 
 
 class Backend(Protocol):
@@ -303,6 +321,12 @@ class Session:
         await self.backend.restart(resume=None)
         self.costs.new_segment()
         self.session_id = None
+
+    async def resume(self, session_id: str) -> None:
+        """/resume: continue an earlier conversation in a fresh SDK client."""
+        await self.backend.restart(resume=session_id)
+        self.costs.new_segment()
+        self.session_id = session_id
 
     async def set_budget(self, usd: float) -> None:
         """Change the limit. Restarts the SDK client (resuming the conversation) so the new

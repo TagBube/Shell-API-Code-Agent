@@ -97,6 +97,11 @@ def make_toolbar(session: Session, ctx: CommandContext):
 
 async def run_repl(ctx: CommandContext) -> int:
     session, ui = ctx.session, ctx.ui
+
+    async def run_prompt(text: str) -> None:
+        await run_turn(session, ui, text)
+
+    ctx.run_prompt = run_prompt
     completer = WordCompleter([f"/{name}" for name in REGISTRY], WORD=True, ignore_case=True)
     prompt = PromptSession(
         history=InMemoryHistory(),
@@ -117,8 +122,12 @@ async def run_repl(ctx: CommandContext) -> int:
             if not text:
                 continue
             if text.startswith("/"):
-                if await dispatch(text, ctx):
-                    break
+                try:
+                    if await dispatch(text, ctx):
+                        break
+                except AuthError as exc:
+                    ui.error(str(exc))
+                    return 2
                 continue
             try:
                 await run_turn(session, ui, text)

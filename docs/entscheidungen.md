@@ -2,9 +2,9 @@
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
-| 2026-12-11 | Arbeitsname `saca` für Paket und Befehl | README nennt den Namen Platzhalter |
+| 2026-12-11 | Arbeitsname `saca` für Paket und Befehl | Projektauftrag nennt den Namen Platzhalter |
 | 2026-12-11 | Entwicklung und Tests in WSL2 (Ubuntu 24.04) | Auftrag: Windows nur über WSL2 |
-| 2026-12-11 | Start im aktuellen Ordner, Vertrauensstatus pro Ordner gespeichert, zusätzlich Projekt-Shortcuts (`saca add/list/open`) | Entscheidung des Auftraggebers, beantwortet die offene Frage aus README 5 |
+| 2026-12-11 | Start im aktuellen Ordner, Vertrauensstatus pro Ordner gespeichert, zusätzlich Projekt-Shortcuts (`saca add/list/open`) | Entscheidung des Auftraggebers, beantwortet die offene Frage aus Projektauftrag 5 |
 | 2026-12-11 | Zusätzliche Module `agent.py` (SDK-Adapter) und `ui.py` | Testbarkeit ohne Key, saubere Trennung der Oberfläche |
 
 ## Abweichungen zwischen Auftrag und SDK-Doku (Stand 2026-12-11)
@@ -26,14 +26,14 @@ Quelle: code.claude.com/docs/en/agent-sdk (Python-Referenz). **Gegenprüfung mit
 - Kosten-/Limit-Balken: Das SDK liefert nur Kosten pro Sitzung, keine Abo-Limits. Balken kann nur gegen das eigene Sitzungsbudget laufen.
 
 ## Design-Leitlinie (Oberfläche)
-Schlicht und modern, in der Anmutung der Code-Ansicht der Claude-Desktop-App, aber eigenständig (README 2.3: keine nachgeahmte Optik, kein Logo/ASCII-Art von Claude Code):
+Schlicht und modern, in der Anmutung der Code-Ansicht der Claude-Desktop-App, aber eigenständig (Projektauftrag 2.3: keine nachgeahmte Optik, kein Logo/ASCII-Art von Claude Code):
 - viel Weißraum, wenige Farben (eine eigene Akzentfarbe, gedämpfte Grautöne), keine Rahmen-Orgie
 - Tool-Aufrufe als einzeilige, einklappbare Zeilen (Name + Kurzargument + Status), Details nur bei Bedarf
 - Streaming-Text ruhig, Markdown über `rich`
 - Fußzeile mit Modell, Ordner und Kostenbalken (Sitzungsbudget), dezent
 
 ## Stand Meilenstein 2 (2026-12-11)
-- Zusätzlich zu den Variablen aus README 3.1 wird `ANTHROPIC_BASE_URL` für den Agent-Prozess geleert, damit der Key nicht an einen fremden Endpunkt geht (README 2.8). Wer bewusst einen Proxy nutzt, braucht dafür später eine explizite Einstellung.
+- Zusätzlich zu den Variablen aus Projektauftrag 3.1 wird `ANTHROPIC_BASE_URL` für den Agent-Prozess geleert, damit der Key nicht an einen fremden Endpunkt geht (Projektauftrag 2.8). Wer bewusst einen Proxy nutzt, braucht dafür später eine explizite Einstellung.
 - Bis zur Rechteschicht (Meilenstein 3) sind nur `Read`, `Glob`, `Grep` vorab erlaubt. Alles andere wird vom SDK abgelehnt. Bash und Schreibzugriffe folgen mit `can_use_tool` und Sandbox.
 - Eingaben im REPL liegen nur im Speicher (keine Verlaufsdatei).
 - Test mit Fake-Key gegen das echte SDK: `apiKeySource` kommt als `ANTHROPIC_API_KEY` an, ein 401 erscheint als `authentication_failed` ohne Key im Text. Mit echtem Key noch zu prüfen: Streaming, Kosten, ob ein vorhandener claude.ai-Login trotz geleerter Variablen ignoriert wird (der Guard bricht in dem Fall ab).

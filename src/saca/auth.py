@@ -1,6 +1,6 @@
 """API-key resolution and environment hardening.
 
-Rules (README 3.1): key from ANTHROPIC_API_KEY, else keyring, else prompt. Without a valid
+Rules (Projektauftrag 3.1): key from ANTHROPIC_API_KEY, else keyring, else prompt. Without a valid
 key the program does not start. It never falls back to a claude.ai login. The key must never
 appear in logs, error messages or session files.
 """
@@ -19,8 +19,8 @@ _KEY_RE = re.compile(r"^sk-ant-[A-Za-z0-9_\-]{20,}$")
 _KEY_ANYWHERE_RE = re.compile(r"sk-ant-[A-Za-z0-9_\-]{8,}")
 
 # Variables that change how the agent process authenticates or where the key is sent.
-# They are blanked for the agent process (README 3.1). ANTHROPIC_BASE_URL is an extra
-# hardening: it could redirect the key to a third party (README 2.8).
+# They are blanked for the agent process (Projektauftrag 3.1). ANTHROPIC_BASE_URL is an extra
+# hardening: it could redirect the key to a third party (Projektauftrag 2.8).
 NEUTRALIZED_ENV = (
     "ANTHROPIC_AUTH_TOKEN",
     "CLAUDE_CODE_OAUTH_TOKEN",

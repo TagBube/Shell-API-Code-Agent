@@ -204,3 +204,66 @@ async def test_status_shows_login_and_budget(tmp_path):
     for expected in ("Ordner", "Modell", "ANTHROPIC_API_KEY", "Quelle: env", "Budget", "sess-1"):
         assert expected in out
     assert "sk-ant" not in out
+
+
+# ---- /compact, /resume (milestone 5)
+async def test_compact_forwards_to_the_model_as_a_normal_turn(tmp_path):
+    ctx, _, _ = make(tmp_path)
+    sent = []
+
+    async def run_prompt(text):
+        sent.append(text)
+
+    ctx.run_prompt = run_prompt
+    await dispatch("/compact nur Code behalten", ctx)
+    await dispatch("/compact", ctx)
+    assert sent == ["/compact nur Code behalten", "/compact"]
+
+
+async def test_compact_without_runner_reports_error(tmp_path):
+    ctx, _, buf = make(tmp_path)
+    await dispatch("/compact", ctx)
+    assert "nicht verfügbar" in buf.getvalue()
+
+
+def sessions(_folder):
+    from saca.agent import SessionInfo
+
+    return [SessionInfo("id-1", "Erste Sitzung", 1_000), SessionInfo("id-2", "Zweite", 500)]
+
+
+async def test_resume_lists_and_resumes(tmp_path):
+    ctx, backend, buf = make(tmp_path, [turn(0.4)])
+    ctx.list_sessions = sessions
+    await run(ctx.session)
+    await dispatch("/resume", ctx)
+    assert "Erste Sitzung" in buf.getvalue()
+    await dispatch("/resume 2", ctx)
+    assert backend.restarted == ["id-2"] and ctx.session.session_id == "id-2"
+    assert ctx.session.costs.spent == pytest.approx(0.4)  # spending is kept
+
+
+@pytest.mark.parametrize("arg", ["0", "9", "abc"])
+async def test_resume_rejects_bad_number(tmp_path, arg):
+    ctx, backend, buf = make(tmp_path)
+    ctx.list_sessions = sessions
+    await dispatch(f"/resume {arg}", ctx)
+    assert not getattr(backend, "restarted", []) and "Keine Sitzung" in buf.getvalue()
+
+
+async def test_resume_without_sessions(tmp_path):
+    ctx, _, buf = make(tmp_path)
+    ctx.list_sessions = lambda _f: []
+    await dispatch("/resume", ctx)
+    assert "Keine früheren Sitzungen" in buf.getvalue()
+
+
+async def test_resume_survives_unreadable_store(tmp_path):
+    ctx, _, buf = make(tmp_path)
+
+    def broken(_f):
+        raise OSError("kaputt")
+
+    ctx.list_sessions = broken
+    await dispatch("/resume", ctx)
+    assert "nicht lesbar" in buf.getvalue()

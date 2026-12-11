@@ -1,4 +1,4 @@
-"""Permission layer (README 3.3): can_use_tool, AskUserQuestion, git-push hook, trust prompt.
+"""Permission layer (Projektauftrag 3.3): can_use_tool, AskUserQuestion, push hook, trust prompt.
 
 Real security boundary is the sandbox (shell commands) plus the path guard below (file tools).
 The git-push hook is only a convenience guard.

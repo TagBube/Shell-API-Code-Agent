@@ -1,6 +1,6 @@
 # Architektur (Entwurf für Meilenstein 1, wartet auf Freigabe)
 
-Leitidee: eine dünne Terminal-Schicht über `ClaudeSDKClient`. Keine eigene Agent-Schleife, keine eigenen Datei- oder Shell-Tools (README 1).
+Leitidee: eine dünne Terminal-Schicht über `ClaudeSDKClient`. Keine eigene Agent-Schleife, keine eigenen Datei- oder Shell-Tools (Projektauftrag 1).
 
 ## Module (`src/saca/`)
 
@@ -18,7 +18,7 @@ Leitidee: eine dünne Terminal-Schicht über `ClaudeSDKClient`. Keine eigene Age
 | `demo.py` | Skript-Backend für `saca demo` (Oberfläche ohne Key testen) | 4 |
 
 ## Adapter und Tests
-`agent.py` kapselt alles SDK-Spezifische. Der Rest des Programms sieht nur eigene, kleine Event-Typen (`TextDelta`, `ToolCall`, `Question`, `TurnResult`, `SessionInfo`). Tests ersetzen den Adapter durch einen Fake, der Events aus Listen abspielt. So braucht kein Test einen Key oder Netz (README 5). Zusätzlich ein dünner Test-Satz, der die echten SDK-Typen (`ResultMessage`, `StreamEvent`, `SystemMessage`) konstruiert und durch die Übersetzung im Adapter schickt, damit der Fake nicht vom SDK wegdriftet.
+`agent.py` kapselt alles SDK-Spezifische. Der Rest des Programms sieht nur eigene, kleine Event-Typen (`TextDelta`, `ToolCall`, `Question`, `TurnResult`, `SessionInfo`). Tests ersetzen den Adapter durch einen Fake, der Events aus Listen abspielt. So braucht kein Test einen Key oder Netz (Projektauftrag 5). Zusätzlich ein dünner Test-Satz, der die echten SDK-Typen (`ResultMessage`, `StreamEvent`, `SystemMessage`) konstruiert und durch die Übersetzung im Adapter schickt, damit der Fake nicht vom SDK wegdriftet.
 
 ## Anmeldung und Absicherung gegen Login-Fallback
 1. Key-Reihenfolge: `ANTHROPIC_API_KEY`, dann `keyring`, dann Abfrage. Ohne Key kein Start.

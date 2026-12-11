@@ -12,7 +12,7 @@ from .agent import SdkBackend, Session
 from .auth import AuthError, keyring_set, resolve_credentials
 from .commands import CommandContext
 from .config import DEFAULT_MODEL, ConfigError, Store
-from .demo import DEMO_CREDENTIALS, DemoBackend
+from .demo import DEMO_CREDENTIALS, DemoBackend, demo_sessions
 from .permissions import PermissionManager, TerminalPrompter, project_files_of_interest
 from .repl import run_repl
 from .sandbox import missing_sandbox_tools
@@ -119,7 +119,16 @@ def _run_demo() -> int:
     permissions = PermissionManager(folder, TerminalPrompter(ui))
     backend = DemoBackend(permissions, DEFAULT_MODEL)
     session = Session(backend, DEMO_CREDENTIALS, DEFAULT_MODEL)
-    ctx = CommandContext(session, ui, folder, "demo", True, permissions=permissions, demo=True)
+    ctx = CommandContext(
+        session,
+        ui,
+        folder,
+        "demo",
+        True,
+        permissions=permissions,
+        demo=True,
+        list_sessions=demo_sessions,
+    )
     ui.banner(folder, DEFAULT_MODEL, "demo", True, demo=True)
     return asyncio.run(run_repl(ctx))
 
