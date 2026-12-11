@@ -1,0 +1,115 @@
+import pytest
+from claude_agent_sdk import ResultMessage, StreamEvent, SystemMessage
+
+from saca.agent import (
+    ErrorEvent,
+    Session,
+    SessionStart,
+    TextDelta,
+    TurnEnd,
+    summarize_tool_input,
+    translate,
+)
+from saca.auth import AuthError, Credentials
+
+from .fakes import FakeBackend
+
+KEY = "sk-ant-api03-" + "a" * 30
+CREDS = Credentials(KEY, "env")
+
+
+async def collect(session, prompt="hi"):
+    return [event async for event in session.send(prompt)]
+
+
+def result(cost, **kw):
+    base = dict(
+        subtype="success",
+        duration_ms=1,
+        duration_api_ms=1,
+        is_error=False,
+        num_turns=1,
+        session_id="s1",
+        total_cost_usd=cost,
+    )
+    return ResultMessage(**{**base, **kw})
+
+
+def test_translate_init_text_and_result():
+    init = SystemMessage(
+        subtype="init",
+        data={
+            "apiKeySource": "ANTHROPIC_API_KEY",
+            "model": "claude-sonnet-5-5",
+            "session_id": "s1",
+        },
+    )
+    assert translate(init) == [SessionStart("ANTHROPIC_API_KEY", "claude-sonnet-5-5", "s1")]
+
+    delta = StreamEvent(
+        uuid="u",
+        session_id="s1",
+        event={"type": "content_block_delta", "delta": {"type": "text_delta", "text": "Hallo"}},
+        parent_tool_use_id=None,
+    )
+    assert translate(delta) == [TextDelta("Hallo")]
+
+    other = StreamEvent(uuid="u", session_id="s1", event={"type": "message_start"})
+    assert translate(other) == []
+
+    [end] = translate(result(0.5))
+    assert isinstance(end, TurnEnd) and end.total_cost_usd == 0.5 and not end.aborted
+
+
+def test_translate_aborted_result():
+    [end] = translate(result(0.1, terminal_reason="aborted_streaming"))
+    assert end.aborted
+
+
+def test_summarize_tool_input():
+    assert summarize_tool_input({"file_path": "/a/b.py"}) == "/a/b.py"
+    assert summarize_tool_input({"x": "y" * 200}).endswith("…")
+    assert summarize_tool_input({}) == ""
+
+
+async def test_session_tracks_latest_cumulative_cost():
+    start = SessionStart("ANTHROPIC_API_KEY", "claude-sonnet-5-5", "s1")
+    turn = lambda c: [start, TextDelta("x"), TurnEnd(c, False, "success", "s1")]  # noqa: E731
+    session = Session(FakeBackend([turn(0.10), turn(0.25)]), CREDS, "claude-sonnet-5-5")
+    await collect(session)
+    await collect(session)
+    assert session.total_cost_usd == 0.25  # latest value, not 0.35
+
+
+@pytest.mark.parametrize("source", ["none", "/login managed key"])
+async def test_session_aborts_when_not_using_api_key(source):
+    backend = FakeBackend([[SessionStart(source, "m", "s"), TextDelta("never shown")]])
+    session = Session(backend, CREDS, "m")
+    seen = []
+    with pytest.raises(AuthError):
+        async for event in session.send("hi"):
+            seen.append(event)
+    assert seen == [] and backend.interrupted == 1
+
+
+async def test_session_errors_never_contain_key():
+    start = SessionStart("ANTHROPIC_API_KEY", "m", "s")
+    backend = FakeBackend([[start, RuntimeError(f"auth failed for {KEY}")]])
+    events = await collect(Session(backend, CREDS, "m"))
+    errors = [e for e in events if isinstance(e, ErrorEvent)]
+    assert errors and KEY not in errors[0].text
+
+
+def test_sdk_options_are_conservative(tmp_path):
+    from saca.agent import SdkBackend
+
+    for trusted in (True, False):
+        options = SdkBackend(CREDS, tmp_path, "claude-sonnet-5-5", load_project_settings=trusted)
+        opts = options.build_options()
+        assert opts.permission_mode == "default"
+        assert opts.setting_sources == (["project"] if trusted else [])
+        assert opts.include_partial_messages is True
+        assert opts.system_prompt == {"type": "preset", "preset": "claude_code"}
+        assert opts.env["ANTHROPIC_API_KEY"] == KEY
+        assert opts.env["CLAUDE_CODE_OAUTH_TOKEN"] == ""
+        assert set(opts.allowed_tools) <= {"Read", "Glob", "Grep"}

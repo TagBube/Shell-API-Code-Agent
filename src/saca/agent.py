@@ -1,0 +1,243 @@
+"""Adapter around the Claude Agent SDK.
+
+Everything SDK-specific lives here. The rest of the program only sees the small event types
+below, so tests can replace the backend with a fake (no key, no network).
+"""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Protocol
+
+from .auth import AuthError, Credentials, agent_env, check_key_source, redact
+
+# Until the permission layer exists (milestone 3) only read-only tools are pre-approved.
+# Everything else is not allowed (the SDK denies it without a can_use_tool callback).
+READ_ONLY_TOOLS = ["Read", "Glob", "Grep"]
+
+
+@dataclass(frozen=True)
+class SessionStart:
+    api_key_source: str
+    model: str
+    session_id: str
+
+
+@dataclass(frozen=True)
+class TextDelta:
+    text: str
+
+
+@dataclass(frozen=True)
+class ToolCall:
+    id: str
+    name: str
+    summary: str
+
+
+@dataclass(frozen=True)
+class Notice:
+    text: str
+
+
+@dataclass(frozen=True)
+class ErrorEvent:
+    text: str
+
+
+@dataclass(frozen=True)
+class TurnEnd:
+    total_cost_usd: float | None  # cumulative for the SDK session, not per turn
+    is_error: bool
+    subtype: str
+    session_id: str
+    aborted: bool = False
+    errors: tuple[str, ...] = ()
+
+
+Event = SessionStart | TextDelta | ToolCall | Notice | ErrorEvent | TurnEnd
+
+
+class Backend(Protocol):
+    def send(self, prompt: str) -> AsyncIterator[Event]: ...
+
+    async def interrupt(self) -> None: ...
+
+    async def set_model(self, model: str) -> None: ...
+
+    async def close(self) -> None: ...
+
+
+def summarize_tool_input(tool_input: dict[str, Any], limit: int = 80) -> str:
+    for key in ("file_path", "path", "pattern", "command", "url", "query"):
+        value = tool_input.get(key)
+        if isinstance(value, str) and value:
+            return _shorten(value, limit)
+    for value in tool_input.values():
+        if isinstance(value, str) and value:
+            return _shorten(value, limit)
+    return ""
+
+
+def _shorten(text: str, limit: int) -> str:
+    text = " ".join(text.split())
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+def translate(message: Any) -> list[Event]:
+    """Convert one SDK message into our events (unknown messages yield nothing)."""
+    from claude_agent_sdk import AssistantMessage, ResultMessage, StreamEvent, SystemMessage
+    from claude_agent_sdk import ToolUseBlock as _ToolUseBlock
+
+    events: list[Event] = []
+    if isinstance(message, SystemMessage):
+        if message.subtype == "init":
+            data = message.data or {}
+            events.append(
+                SessionStart(
+                    api_key_source=str(data.get("apiKeySource", "none")),
+                    model=str(data.get("model", "")),
+                    session_id=str(data.get("session_id", "")),
+                )
+            )
+        elif message.subtype == "compact_boundary":
+            events.append(Notice("Kontext wurde verdichtet."))
+    elif isinstance(message, StreamEvent):
+        event = message.event or {}
+        delta = event.get("delta") or {}
+        if event.get("type") == "content_block_delta" and delta.get("type") == "text_delta":
+            text = delta.get("text", "")
+            if text:
+                events.append(TextDelta(text))
+    elif isinstance(message, AssistantMessage):
+        for block in message.content:
+            if isinstance(block, _ToolUseBlock):
+                events.append(ToolCall(block.id, block.name, summarize_tool_input(block.input)))
+        if getattr(message, "error", None):
+            events.append(ErrorEvent(f"API-Fehler: {message.error}"))
+    elif isinstance(message, ResultMessage):
+        events.append(
+            TurnEnd(
+                total_cost_usd=message.total_cost_usd,
+                is_error=message.is_error,
+                subtype=message.subtype,
+                session_id=message.session_id,
+                aborted=str(message.terminal_reason or "").startswith("aborted"),
+                errors=tuple(message.errors or ()),
+            )
+        )
+    return events
+
+
+class SdkBackend:
+    """Real backend on top of ClaudeSDKClient."""
+
+    def __init__(
+        self,
+        credentials: Credentials,
+        cwd: Path,
+        model: str,
+        *,
+        load_project_settings: bool,
+    ) -> None:
+        self._credentials = credentials
+        self._cwd = cwd
+        self._model = model
+        self._load_project_settings = load_project_settings
+        self._client: Any = None
+
+    def build_options(self) -> Any:
+        from claude_agent_sdk import ClaudeAgentOptions
+
+        return ClaudeAgentOptions(
+            system_prompt={"type": "preset", "preset": "claude_code"},
+            # CLAUDE.md, hooks and permissions of a folder are loaded only after trust.
+            setting_sources=["project"] if self._load_project_settings else [],
+            include_partial_messages=True,
+            permission_mode="default",
+            allowed_tools=list(READ_ONLY_TOOLS),
+            model=self._model,
+            cwd=str(self._cwd),
+            env=agent_env(self._credentials),
+        )
+
+    async def _ensure(self) -> Any:
+        if self._client is None:
+            from claude_agent_sdk import ClaudeSDKClient
+
+            client = ClaudeSDKClient(self.build_options())
+            await client.connect()
+            self._client = client
+        return self._client
+
+    async def send(self, prompt: str) -> AsyncIterator[Event]:
+        client = await self._ensure()
+        await client.query(prompt)
+        async for message in client.receive_response():
+            for event in translate(message):
+                yield event
+
+    async def interrupt(self) -> None:
+        if self._client is not None:
+            await self._client.interrupt()
+
+    async def set_model(self, model: str) -> None:
+        self._model = model
+        if self._client is not None:
+            await self._client.set_model(model)
+
+    async def close(self) -> None:
+        if self._client is not None:
+            client, self._client = self._client, None
+            await client.disconnect()
+
+
+class Session:
+    """Backend wrapper that enforces the auth guard and keeps errors free of the key."""
+
+    def __init__(self, backend: Backend, credentials: Credentials, model: str) -> None:
+        self.backend = backend
+        self._credentials = credentials
+        self.model = model
+        self.api_key_source: str | None = None
+        self.session_id: str | None = None
+        self.total_cost_usd: float = 0.0
+
+    async def send(self, prompt: str) -> AsyncIterator[Event]:
+        stream = self.backend.send(prompt)
+        try:
+            async for event in stream:
+                if isinstance(event, SessionStart):
+                    try:
+                        check_key_source(event.api_key_source)
+                    except AuthError:
+                        await self.backend.interrupt()
+                        raise
+                    self.api_key_source = event.api_key_source
+                    self.session_id = event.session_id or self.session_id
+                    self.model = event.model or self.model
+                elif isinstance(event, TurnEnd):
+                    if event.total_cost_usd is not None:
+                        self.total_cost_usd = event.total_cost_usd  # cumulative: take latest
+                    self.session_id = event.session_id or self.session_id
+                yield event
+        except AuthError:
+            raise
+        except Exception as exc:  # SDK/transport errors: never show the key
+            yield ErrorEvent(redact(f"{type(exc).__name__}: {exc}", self._credentials.key))
+        finally:
+            aclose = getattr(stream, "aclose", None)
+            if aclose is not None:
+                await aclose()
+
+    async def interrupt(self) -> None:
+        await self.backend.interrupt()
+
+    async def set_model(self, model: str) -> None:
+        await self.backend.set_model(model)
+        self.model = model
+
+    async def close(self) -> None:
+        await self.backend.close()

@@ -1,5 +1,130 @@
-"""Entry point (argument parsing, startup checks). Implemented in milestone 2."""
+"""Entry point: project shortcuts, startup checks, REPL start."""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import sys
+from pathlib import Path
+
+from . import __version__
+from .agent import SdkBackend, Session
+from .auth import AuthError, keyring_set, resolve_credentials
+from .config import DEFAULT_MODEL, ConfigError, Store
+from .repl import run_repl
+from .ui import Ui, short_path
+
+USAGE = """\
+saca – Terminal-Oberfläche für das Claude Agent SDK. Powered by Claude.
+
+  saca                      im aktuellen Ordner starten
+  saca <name|pfad>          Projekt (Shortcut) oder Ordner öffnen
+  saca add <name> [pfad]    Projekt registrieren (Standard: aktueller Ordner)
+  saca list                 registrierte Projekte anzeigen
+  saca remove <name>        Projekt entfernen
+  saca version              Version anzeigen
+"""
 
 
-def main() -> None:
-    raise SystemExit("Not implemented yet (milestone 2).")
+def _resolve_target(arg: str | None, store: Store) -> Path:
+    if arg is None:
+        return Path.cwd()
+    known = store.project_path(arg)
+    if known is not None:
+        return known
+    candidate = Path(arg).expanduser()
+    if candidate.is_dir():
+        return candidate.resolve()
+    raise ConfigError(f"Weder Projekt noch Ordner: {arg}")
+
+
+def _pick_project(store: Store) -> Path | None:
+    """No argument and not inside a project: offer the registered projects."""
+    projects = store.projects()
+    if not projects or not sys.stdin.isatty():
+        return None
+    names = sorted(projects)
+    print("Projekte (Enter = aktueller Ordner):")
+    for index, name in enumerate(names, 1):
+        print(f"  {index}. {name}  {short_path(projects[name])}")
+    choice = input("Nummer: ").strip()
+    if choice.isdigit() and 1 <= int(choice) <= len(names):
+        return Path(projects[names[int(choice) - 1]])
+    return None
+
+
+def _ask_trust(folder: Path) -> bool:
+    print(f"\nDem Ordner {folder} vertrauen?")
+    print("Dann werden CLAUDE.md sowie Projekteinstellungen (Hooks, Freigaben) geladen.")
+    return input("Vertrauen [j/N]: ").strip().lower() in ("j", "ja", "y", "yes")
+
+
+def _run(target: str | None, store: Store) -> int:
+    ui = Ui()
+    try:
+        folder = _resolve_target(target, store)
+        if target is None and not (folder / "CLAUDE.md").exists():
+            folder = _pick_project(store) or folder
+        credentials = resolve_credentials(os.environ)
+    except (ConfigError, AuthError) as exc:
+        ui.error(str(exc))
+        return 1
+
+    if credentials.source == "prompt" and input(
+        "Key im Schlüsselbund speichern? [j/N]: "
+    ).strip().lower() in (
+        "j",
+        "ja",
+    ):
+        ui.notice(
+            "Gespeichert." if keyring_set(credentials.key) else "Schlüsselbund nicht verfügbar."
+        )
+
+    trusted = store.is_trusted(folder)
+    if not trusted and _ask_trust(folder):
+        store.trust(folder)
+        trusted = True
+
+    backend = SdkBackend(credentials, folder, DEFAULT_MODEL, load_project_settings=trusted)
+    session = Session(backend, credentials, DEFAULT_MODEL)
+    ui.banner(folder, DEFAULT_MODEL, "API-Key", trusted)
+    return asyncio.run(run_repl(session, ui, folder))
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    if sys.platform == "win32":
+        print("saca läuft unter Windows nur über WSL2. Bitte dort starten.", file=sys.stderr)
+        return 1
+
+    store = Store()
+    command = args[0] if args else None
+    try:
+        if command in ("-h", "--help", "help"):
+            print(USAGE)
+            return 0
+        if command in ("version", "--version"):
+            print(__version__)
+            return 0
+        if command == "add":
+            if len(args) < 2:
+                print(USAGE)
+                return 1
+            folder = store.add_project(args[1], args[2] if len(args) > 2 else Path.cwd())
+            print(f"Projekt {args[1]} → {folder}")
+            return 0
+        if command == "list":
+            for name, path in sorted(store.projects().items()):
+                print(f"{name}\t{path}")
+            return 0
+        if command == "remove":
+            if len(args) < 2:
+                print(USAGE)
+                return 1
+            store.remove_project(args[1])
+            return 0
+    except ConfigError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+
+    return _run(command, store)
