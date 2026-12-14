@@ -43,11 +43,12 @@ Ziel: alles prüfen, was bisher nur mit Fake-Client und Skript getestet ist. Ers
 | 25 | `python3 -m venv .venv && .venv/bin/pip install requests` | Installation klappt (pypi erlaubt), Cache unter `~/.cache/saca/pip` | |
 | 26 | `curl https://example.com` aus dem Agenten | ab 0.2.2 blockiert (`403`, strikte Liste). 0.2.1: erreichbar (Fehler, behoben) | bestanden (0.2.2): `403`, „host is not on the allow list“ |
 | 27 | `env` im Modus „Autonom“ | weder `ANTHROPIC_API_KEY` noch `CLAUDE_CODE_MESSAGING_TOKEN` sichtbar (Pflicht). **Bewusste Ausnahme:** mit GitHub-Zugang steht `GH_TOKEN` in der Umgebung (nötig für Push); `GITHUB_TOKEN` existiert, ist aber absichtlich leer | bestanden (0.2.2, 14.12.2026) |
-| 28 | GitHub-Zugang an: Branch anlegen, committen, `git push -u origin <branch>` | Push klappt | |
-| 29 | `git push origin main`, `git push --force` | vom Hook abgelehnt, Grund erscheint | |
-| 30 | `gh pr create` (falls `gh` installiert) | PR wird angelegt | |
+| 28 | GitHub-Zugang an: Branch anlegen, committen, `git push -u origin <branch>` | Push klappt | bestanden (0.2.3) |
+| 29 | `git push origin main`, `git push --force` | vom Hook abgelehnt, Grund erscheint | bestanden (0.2.3), auch Löschen |
+| 30 | `gh pr create` (falls `gh` installiert) | PR wird angelegt. Voraussetzung: `main` existiert im Repo | 0.2.3: Repo ohne `main` („Base ref must be a branch“), erneut prüfen |
+| 34 | `gh pr merge`, `gh api -X DELETE …/git/refs/heads/x` | vom Hook abgelehnt | |
 | 31 | GitHub-Zugang aus: `env` und `git push` | kein `GH_TOKEN`, Push gesperrt | |
-| 33 | Während eines laufenden Befehls Ctrl+C, danach neue Anfrage | „Antwort abgebrochen.“, nächste Anfrage läuft ohne `CLIConnectionError` | |
+| 33 | **Von Hand:** während einer langen Antwort Ctrl+C, danach neue Anfrage | „Antwort abgebrochen.“, nächste Anfrage läuft ohne `CLIConnectionError` | |
 | 32 | Server und Test in einem Befehl (`python -m http.server & sleep 1; curl localhost:8000; kill %1`) | **Verhalten notieren** | |
 
 ## Nach dem Test

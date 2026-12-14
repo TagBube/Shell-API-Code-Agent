@@ -183,7 +183,6 @@ fi
 if command -v socat >/dev/null 2>&1; then echo "socat=1"; else echo "socat=0"; fi
 if command -v git >/dev/null 2>&1; then echo "git=1"; else echo "git=0"; fi
 T=""
-command -v xvfb-run >/dev/null 2>&1 || T="$T xvfb"
 command -v curl >/dev/null 2>&1 || T="$T curl"
 command -v gh >/dev/null 2>&1 || T="$T gh"
 python3 -c 'import tkinter' 2>/dev/null || T="$T python3-tk"
@@ -236,9 +235,9 @@ fi
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y python3 python3-venv python3-pip bubblewrap socat git
-# Optional for the agent: Tk and a virtual display (xvfb) for GUI tests and screenshots,
-# curl, GitHub CLI for pull requests.
-apt-get install -y python3-tk xvfb xauth curl || echo "Test-Werkzeuge fehlen (optional)."
+# Optional for the agent: Tk (importable for logic tests), curl, GitHub CLI for pull requests.
+# No xvfb: the sandbox blocks Unix sockets, so no X display works inside it (realtest 14.12.).
+apt-get install -y python3-tk curl || echo "Test-Werkzeuge fehlen (optional)."
 apt-get install -y gh || echo "GitHub-CLI (gh) nicht verfügbar (optional)."
 echo "Pakete installiert."
 """.strip()

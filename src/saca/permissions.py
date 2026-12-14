@@ -236,6 +236,71 @@ def push_violation(command: str, current_branch: str | None) -> str | None:
     return None
 
 
+_GH_METHOD_FLAGS = {"-X", "--method"}
+_GH_API_OPTS_WITH_ARG = {
+    "-X", "--method", "-f", "-F", "--field", "--raw-field", "--input", "-H", "--header",
+    "-q", "--jq", "-t", "--template", "--hostname", "--cache", "-p", "--preview",
+}  # fmt: skip
+
+
+def _gh_api_endpoint(tokens: list[str]) -> str:
+    """First positional argument after `gh api` (skips options and their values)."""
+    i = tokens.index("api") + 1 if "api" in tokens else len(tokens)
+    while i < len(tokens):
+        tok = tokens[i]
+        if tok in _GH_API_OPTS_WITH_ARG:
+            i += 2
+        elif tok.startswith("-"):
+            i += 1
+        else:
+            return tok
+    return ""
+
+
+_PROTECTED_REF_RE = re.compile(r"refs/heads/(main|master)\b")
+
+
+def gh_violation(command: str) -> str | None:
+    """GitHub CLI calls that would get around the push guard rails (3.3b): deleting or moving
+    branches and changing branch protection through the API, deleting repositories, merging
+    pull requests. Best effort, like the push guard."""
+    for segment in _SPLIT_RE.split(command):
+        try:
+            tokens = shlex.split(segment)
+        except ValueError:
+            continue
+        if not tokens or Path(tokens[0]).name != "gh":
+            continue
+        words = [t for t in tokens[1:] if not t.startswith("-")]
+        if words[:2] == ["repo", "delete"]:
+            return "Löschen eines Repositories"
+        if words[:2] == ["pr", "merge"]:
+            return "Mergen von Pull Requests (das entscheidet der Mensch)"
+        if words[:1] != ["api"]:
+            continue
+        method = ""
+        fields = False
+        for i, tok in enumerate(tokens):
+            if tok in _GH_METHOD_FLAGS and i + 1 < len(tokens):
+                method = tokens[i + 1].upper()
+            elif tok.startswith("--method="):
+                method = tok.split("=", 1)[1].upper()
+            elif tok.startswith("-X") and len(tok) > 2:
+                method = tok[2:].upper()
+            elif tok in ("-f", "-F", "--field", "--raw-field", "--input"):
+                fields = True
+        method = method or ("POST" if fields else "GET")
+        endpoint = _gh_api_endpoint(tokens)
+        if "/protection" in endpoint and method != "GET":
+            return "Ändern des Branch-Schutzes"
+        if "/git/refs" in endpoint:
+            if method in ("DELETE", "PATCH"):
+                return "Ändern oder Löschen von Branches über die API"
+            if method == "POST" and _PROTECTED_REF_RE.search(segment):
+                return "Anlegen von main/master über die API"
+    return None
+
+
 def current_git_branch(folder: Path) -> str | None:
     try:
         out = subprocess.run(
@@ -437,6 +502,12 @@ class PermissionManager:
                         f"Push abgelehnt: {reason}. Erlaubt sind Pushes auf Feature-Branches "
                         "ohne Force; main/master nur über einen Pull Request."
                     )
+            reason = gh_violation(command)
+            if reason:
+                return _deny(
+                    f"GitHub-Befehl abgelehnt: {reason}. Branches, Branch-Schutz, Merges und "
+                    "Repositories verwaltet der Nutzer selbst."
+                )
         return {}
 
     def hooks(self) -> dict[str, list[Any]]:

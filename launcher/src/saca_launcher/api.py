@@ -209,11 +209,9 @@ class Api:
                 "tools",
                 "Werkzeuge für Tests (optional)",
                 not tools,
-                "xvfb, curl, gh, python3-tk vorhanden"
+                "curl, gh, python3-tk vorhanden"
                 if not tools
-                else "Fehlt: "
-                + ", ".join(tools)
-                + ". Für GUI-Tests, Screenshots und Pull Requests.",
+                else "Fehlt: " + ", ".join(tools) + ". Für Tests und Pull Requests.",
                 "packages" if env["apt"] and packages_ok else None,
                 optional=True,
             )

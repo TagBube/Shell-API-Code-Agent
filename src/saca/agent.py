@@ -83,19 +83,20 @@ def agent_hint(
         "CHANGELOG bei Verhaltensänderungen mitpflegen.",
         "Befehle, die hängen können (Server, GUI, Netz), immer begrenzen, z. B. mit "
         "timeout 60, und gestartete Hintergrundprozesse im selben Befehl wieder beenden.",
-        "GUI: Das echte Display ist aus der Sandbox nicht erreichbar. Für GUI-Tests und "
-        "Screenshots ein virtuelles Display im selben Befehl nutzen, falls installiert: "
-        "xvfb-run -a python3 app.py, Screenshots z. B. mit Pillow (pip in der venv) im selben "
-        "xvfb-run-Aufruf. Logik möglichst ohne Fenster testbar halten. curl kann fehlen, dann "
-        "Python (urllib).",
+        "GUI: Kein Display in der Sandbox, auch kein virtuelles (xvfb-run hängt, weil "
+        "Unix-Sockets gesperrt sind). Nicht versuchen. GUI-Logik ohne Fenster testen; "
+        "Screenshots und Klicktests übernimmt der Nutzer. curl kann fehlen, dann Python "
+        "(urllib).",
         "Git: Ist der Ordner kein Repository, mit git init anlegen. Ein neues Repository auf "
-        "GitHub nur nach Rückfrage beim Nutzer anlegen.",
+        "GitHub nur nach Rückfrage beim Nutzer anlegen, dann mit gh repo create --private "
+        "--add-readme, damit main existiert.",
     ]
     if github:
         lines.append(
             "GitHub: Zugang ist eingerichtet (git über HTTPS, GH_TOKEN). Auf einem Feature-Branch "
-            "committen und pushen, Pull Requests mit gh pr create, falls gh installiert ist. "
-            "Gesperrt: Force-Push, Löschen von Remote-Branches, Push direkt auf main/master."
+            "committen und pushen, Pull Requests mit gh pr create gegen den Standard-Branch, "
+            "falls gh installiert ist. Gesperrt: Force-Push, Löschen von Remote-Branches, Push "
+            "direkt auf main/master, gh pr merge, Branch-Schutz und Branches über gh api ändern."
         )
     else:
         lines.append("GitHub: kein Zugang, git push ist gesperrt. Commits lokal sind möglich.")

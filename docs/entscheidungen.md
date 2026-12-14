@@ -97,3 +97,10 @@ Laut SDK-Doku nicht gesichert und im nächsten Realtest zu prüfen:
 - Lösung: Während einer Antwort schaltet `keyboard.py` ISIG/ICANON/ECHO aus und liest Ctrl+C selbst (`interrupt()`); Rückfragen pausieren den Leser. Nachgestellt: Kindprozess überlebt. Ohne Terminal bleibt der SIGINT-Handler.
 - Netz unter dem Netz: `CLIConnectionError` beim Senden führt zu einem neuen Client mit `resume` der letzten Sitzung und einem zweiten Sendeversuch (beim Schreiben ist noch nichts angekommen). Abbruch mitten in der Antwort: Client wird verworfen, die nächste Eingabe verbindet neu.
 - Kein Patch an SDK-Interna (Prozessstart), weil das bei jedem SDK-Update brechen könnte.
+
+## Vierter Realtest-Bericht (14.12.2026, 0.2.3)
+- Nr. 28 bestanden (Push auf Feature-Branch). Nr. 29 bestanden (Push auf `main`, Force-Push, Löschen abgelehnt).
+- Nr. 30: Das Test-Repo war leer, der erste Push war der Feature-Branch, `main` fehlte. Der Agent kann `main` wegen der Geländer nicht selbst anlegen. Lösung: neue Repos mit `gh repo create --add-readme` (GitHub legt `main` an); im bestehenden Test-Repo legt die Person `main` an.
+- GUI: `xvfb-run` hängt in der Sandbox, auch direkt gestartetes `Xvfb` ist nicht erreichbar. Ursache: Unix-Sockets sind unter Linux in der Sandbox gesperrt, X11 braucht sie. **Entscheidung:** keine Freigabe (`allowAllUnixSockets` öffnet auch Docker- und SSH-Agent-Sockets, `excludedCommands` für `xvfb-run` wäre ein vollständiger Ausbruch, weil darin beliebiger Python-Code läuft). GUI-Logik ohne Fenster testen, Screenshots macht die Person. Der Hinweis auf `xvfb-run` aus 0.2.1 war falsch und ist entfernt.
+- Lücke gefunden: Die Geländer galten nur für `git push`; mit dem Token ginge dasselbe über `gh api`. Neu: `gh`-Geländer (Merge, Repo löschen, Branches/Branch-Schutz per API).
+- Nr. 33 (Ctrl+C) kann der Agent nicht selbst testen; das muss die Person tun.

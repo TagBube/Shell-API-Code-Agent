@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-14
+- fix: Hinweis auf `xvfb-run` entfernt: In der Sandbox hängt jedes X-Display, auch ein virtuelles, weil Unix-Sockets gesperrt sind. Das Modell testet GUI-Logik ohne Fenster; `xvfb` wird nicht mehr installiert
+- feat: GitHub-Geländer auch für die GitHub-CLI: `gh pr merge`, `gh repo delete`, Branches über `gh api` ändern/löschen, `main`/`master` per API anlegen und Branch-Schutz ändern sind gesperrt
+- feat: Hinweis an das Modell: neue Repositories mit `gh repo create --private --add-readme`, damit `main` existiert; Pull Requests gegen den Standard-Branch
+
 ## [0.2.3] - 2026-12-14
 - fix: Ctrl+C während einer Antwort beendete auch den Agent-Prozess (gleiche Prozessgruppe), danach scheiterte jede Eingabe mit `CLIConnectionError: Cannot write to terminated process`. Während einer Antwort liest saca Ctrl+C jetzt als Taste (Signaltasten des Terminals aus) und unterbricht über `interrupt()`
 - fix: Ist der Agent-Prozess trotzdem beendet, verbindet saca bei der nächsten Eingabe neu und setzt die Unterhaltung fort

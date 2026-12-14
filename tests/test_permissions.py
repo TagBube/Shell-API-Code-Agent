@@ -331,3 +331,50 @@ async def test_hook_without_github_blocks_every_push(tmp_path):
         {"tool_name": "Bash", "tool_input": {"command": "git push origin feat"}}, "t", None
     )
     assert "GitHub-Zugang" in denied["hookSpecificOutput"]["permissionDecisionReason"]
+
+
+# ---- gh guard rails (3.3b)
+@pytest.mark.parametrize(
+    ("command", "reason"),
+    [
+        ("gh repo delete TagBube/x --yes", "Repositories"),
+        ("gh pr merge 3 --squash", "Mergen"),
+        ("gh api -X DELETE repos/o/r/git/refs/heads/feat", "Branches"),
+        (
+            "gh api --method PATCH repos/o/r/git/refs/heads/main -f sha=abc -F force=true",
+            "Branches",
+        ),
+        ("gh api repos/o/r/git/refs -f ref=refs/heads/main -f sha=abc", "main"),
+        ("gh api -X DELETE repos/o/r/branches/main/protection", "Branch-Schutz"),
+        ("gh api -XPUT repos/o/r/branches/main/protection --input p.json", "Branch-Schutz"),
+    ],
+)
+def test_gh_violations(command, reason):
+    from saca.permissions import gh_violation
+
+    assert reason in (gh_violation(command) or "")
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "gh pr create --fill --base main",
+        "gh api repos/o/r/branches --jq '.[].name'",
+        "gh api repos/o/r/git/refs -f ref=refs/heads/feat -f sha=abc",
+        "gh repo create TagBube/x --private --add-readme",
+        "gh pr view 3",
+    ],
+)
+def test_gh_allowed(command):
+    from saca.permissions import gh_violation
+
+    assert gh_violation(command) is None
+
+
+async def test_hook_with_github_blocks_gh_merge(tmp_path):
+    mgr, _ = manager(tmp_path)
+    mgr.github = True
+    denied = await mgr.pre_tool_use(
+        {"tool_name": "Bash", "tool_input": {"command": "gh pr merge 1"}}, "t", None
+    )
+    assert "Mergen" in denied["hookSpecificOutput"]["permissionDecisionReason"]

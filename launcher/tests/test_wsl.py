@@ -222,16 +222,16 @@ def test_missing_optional_tools_do_not_block_setup(tmp_path, monkeypatch):
             "git": True,
             "apt": True,
             "saca": "0.2.0",
-            "tools_missing": ["xvfb", "curl"],
+            "tools_missing": ["gh", "curl"],
         },
     )
     res = api.setup_check()
     tools = next(i for i in res["items"] if i["id"] == "tools")
     assert tools["status"] == "todo" and tools["action"] == "packages" and tools["optional"]
-    assert "xvfb" in tools["detail"]
+    assert "gh" in tools["detail"]
     assert res["ready"] is True
 
 
 def test_env_script_reports_optional_tools():
-    assert "tools_missing=" in wsl.ENV_SCRIPT and "xvfb-run" in wsl.ENV_SCRIPT
-    assert "xvfb" in wsl.PACKAGES_SCRIPT and "curl" in wsl.PACKAGES_SCRIPT
+    assert "tools_missing=" in wsl.ENV_SCRIPT and "command -v gh" in wsl.ENV_SCRIPT
+    assert "curl" in wsl.PACKAGES_SCRIPT and "install -y python3-tk curl" in wsl.PACKAGES_SCRIPT

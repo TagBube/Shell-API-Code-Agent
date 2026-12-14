@@ -75,7 +75,7 @@ Entscheidung vom 14.12.2026: Wer will, kann den Agenten ohne Rückfragen arbeite
 ### 3.3b GitHub-Zugang (Schalter, Standard aus)
 - Einstellungen: „GitHub verbinden“ über die GitHub-CLI (`gh auth login`). Empfohlen wird ein fein granulierter Token nur für ausgewählte Repos; gespeichert im Windows-Anmeldeinformationsspeicher wie die API-Keys.
 - Nur bei eingeschaltetem Schalter: Token als `GH_TOKEN` an den Agenten, `github.com` und `api.github.com` in der Netzliste, `git push` und `gh pr create` ohne Rückfrage.
-- Geländer per `PreToolUse`-Hook, auch mit Schalter: kein `push --force`/`--force-with-lease`, kein Löschen von Remote-Branches (`push --delete`, `:branch`), kein Push direkt auf `main`/`master`.
+- Geländer per `PreToolUse`-Hook, auch mit Schalter: kein `push --force`/`--force-with-lease`, kein Löschen von Remote-Branches (`push --delete`, `:branch`), kein Push direkt auf `main`/`master`. Ebenso für die GitHub-CLI: kein `gh pr merge`, kein `gh repo delete`, keine Branch- oder Branch-Schutz-Änderungen über `gh api`.
 - Der Token erscheint nie in Logs, Fehlermeldungen oder Sitzungsdateien. `ANTHROPIC_API_KEY` bleibt in der Sandbox unsichtbar.
 - Sandbox aktivieren mit `failIfUnavailable: true` und `allowUnsandboxedCommands: false`. Prüfen, wie das Python-SDK diese Optionen durchreicht.
 - `ANTHROPIC_API_KEY` für Sandbox-Befehle ausblenden (`sandbox.credentials.envVars`, Modus `deny`). Testen, dass `env` im Agenten den Key nicht zeigt.
