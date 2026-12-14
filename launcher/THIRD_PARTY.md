@@ -1,13 +1,13 @@
-# Drittkomponenten im Launcher
+# Third-party components in the launcher
 
-| Komponente | Lizenz | Hinweis |
+| Component | Licence | Note |
 | --- | --- | --- |
-| xterm.js 5.5.0 (+ addon-fit, addon-web-links) | MIT | Terminalanzeige, Lizenztext in `ui/vendor/LICENSE-xterm.txt` |
-| pywebview | BSD-3-Clause | Fenster mit WebView2 |
-| pywinpty | MIT | Windows-Pseudo-Terminal (ConPTY) |
-| keyring | MIT | Windows-Anmeldeinformationsspeicher |
-| Python / PyInstaller | PSF / GPL mit Ausnahme für Bootloader | Laufzeit der Exe |
+| xterm.js 5.5.0 (+ addon-fit, addon-web-links) | MIT | Terminal display, licence text in `ui/vendor/LICENSE-xterm.txt` |
+| pywebview | BSD-3-Clause | Window with WebView2 |
+| pywinpty | MIT | Windows pseudo terminal (ConPTY) |
+| keyring | MIT | Windows Credential Manager |
+| Python / PyInstaller | PSF / GPL with bootloader exception | Runtime of the exe |
 
-Das Claude Agent SDK und die Claude-CLI sind **nicht** enthalten. Sie werden beim Einrichten
-in der Linux-Umgebung (WSL2) per pip aus PyPI installiert und unterliegen den Anthropic Commercial Terms.
-Inoffizielles Projekt, nicht von Anthropic.
+The Claude Agent SDK and the Claude CLI are **not** included. They are installed during setup
+in the Linux environment (WSL2) with pip from PyPI and are subject to Anthropic's Commercial Terms.
+Unofficial project, not by Anthropic.

@@ -1,66 +1,76 @@
 # Changelog
 
+Older entries were originally written in German and are translated here.
+
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-14
+First public release (not marked as a pre-release).
+- feat: complete English translation. The terminal agent (prompts, messages, commands, demo, CLI help) is English by default; `SACA_LANG=de` switches it to German. The launcher in English and German: it asks on first start, can be changed under Settings › Language, passes the choice on to the agent and its installer offers both languages
+- feat: command `/autonomous [on|off]` (the old `/autonom [an|aus]` keeps working); `y` is accepted next to `j` in prompts
+- change: the hint appended to the system prompt and the reasons of denied tool calls are English now, with the instruction to answer in the language the user writes in
+- docs: English README as default view (`README.md`), German version in `README.de.md`; new notes on local operation and keys in the README and the LICENSE (no telemetry, no keys in files)
+- docs: only essential files stay in the repository (README, LICENSE, SECURITY, CHANGELOG, `docs/security*.md`, `docs/architecture.md`); the internal project brief, decision log, real-test log and release drafts are no longer tracked
+- docs: `SECURITY.md` points to GitHub's private vulnerability reporting
+
 ## [0.2.5] - 2026-12-14
-- fix: `gh`-Geländer griffen im Realtest nicht (`gh pr merge`, Branch löschen per `gh api` kamen bis GitHub durch). Die Erkennung prüft jetzt den Befehlstext statt einzelner Tokens und erkennt auch `gh -R o/r pr merge`, `GH_PAGER=cat gh …`, `timeout 30 gh …`, `bash -c "gh …"` und `-X delete`
-- feat: Mit GitHub-Zugang und ohne eigene git-Identität in WSL committet der Agent als GitHub-Konto (Login und `…@users.noreply.github.com`), weil `.git/config` in der Sandbox schreibgeschützt ist
+- fix: the `gh` guard rails did not take effect in the real test (`gh pr merge` and deleting a branch via `gh api` got through to GitHub). Detection now checks the command text instead of single tokens and also recognises `gh -R o/r pr merge`, `GH_PAGER=cat gh …`, `timeout 30 gh …`, `bash -c "gh …"` and `-X delete`
+- feat: with GitHub access and no git identity of its own in WSL, the agent commits as the GitHub account (login and `…@users.noreply.github.com`), because `.git/config` is read-only in the sandbox
 
 ## [0.2.4] - 2026-12-14
-- fix: Hinweis auf `xvfb-run` entfernt: In der Sandbox hängt jedes X-Display, auch ein virtuelles, weil Unix-Sockets gesperrt sind. Das Modell testet GUI-Logik ohne Fenster; `xvfb` wird nicht mehr installiert
-- feat: GitHub-Geländer auch für die GitHub-CLI: `gh pr merge`, `gh repo delete`, Branches über `gh api` ändern/löschen, `main`/`master` per API anlegen und Branch-Schutz ändern sind gesperrt
-- feat: Hinweis an das Modell: neue Repositories mit `gh repo create --private --add-readme`, damit `main` existiert; Pull Requests gegen den Standard-Branch
+- fix: removed the hint about `xvfb-run`: in the sandbox every X display, even a virtual one, hangs because Unix sockets are blocked. The model tests GUI logic without a window; `xvfb` is no longer installed
+- feat: GitHub guard rails also for the GitHub CLI: `gh pr merge`, `gh repo delete`, changing/deleting branches via `gh api`, creating `main`/`master` via the API and changing branch protection are blocked
+- feat: note to the model: create new repositories with `gh repo create --private --add-readme` so `main` exists; open pull requests against the default branch
 
 ## [0.2.3] - 2026-12-14
-- fix: Ctrl+C während einer Antwort beendete auch den Agent-Prozess (gleiche Prozessgruppe), danach scheiterte jede Eingabe mit `CLIConnectionError: Cannot write to terminated process`. Während einer Antwort liest saca Ctrl+C jetzt als Taste (Signaltasten des Terminals aus) und unterbricht über `interrupt()`
-- fix: Ist der Agent-Prozess trotzdem beendet, verbindet saca bei der nächsten Eingabe neu und setzt die Unterhaltung fort
-- feat: Hinweis an das Modell: hängende Befehle (Server, GUI, Netz) mit `timeout` begrenzen, Hintergrundprozesse im selben Befehl beenden
+- fix: Ctrl+C during an answer also ended the agent process (same process group), after which every input failed with `CLIConnectionError: Cannot write to terminated process`. During an answer saca now reads Ctrl+C as a key (terminal signal keys off) and interrupts via `interrupt()`
+- fix: if the agent process has ended anyway, saca reconnects on the next input and continues the conversation
+- feat: note to the model: limit hanging commands (servers, GUI, network) with `timeout` and end background processes in the same command
 
 ## [0.2.2] - 2026-12-14
-- fix: Netzliste der Sandbox ist jetzt strikt (`strictAllowlist`): im Realtest war `example.com` trotz Liste erreichbar, weil unbekannte Hosts in den Freigabeablauf gingen und „Autonom“ sie durchließ
-- fix: `CLAUDE_CODE_MESSAGING_TOKEN` der CLI ist für Sandbox-Befehle ausgeblendet
-- feat: Launcher zeigt, ob GitHub über den CLI-Login (alle Repositories) oder ein eigenes Token verbunden ist
+- fix: the sandbox network list is now strict (`strictAllowlist`): in the real test `example.com` was reachable despite the list, because unknown hosts went into the approval flow and "Autonomous" let them through
+- fix: the CLI's `CLAUDE_CODE_MESSAGING_TOKEN` is hidden from sandbox commands
+- feat: the launcher shows whether GitHub is connected through the CLI login (all repositories) or an own token
 
 ## [0.2.1] - 2026-12-14
-- fix: Schalter in den Einstellungen waren viel zu breit (Label-Spalte)
-- fix: „Bei GitHub anmelden“ übernimmt die CLI-Anmeldung danach automatisch; ist die CLI schon angemeldet, wird sofort verbunden
-- feat: optionaler Einrichtungsschritt „Werkzeuge für Tests“ (xvfb, curl, gh, python3-tk), blockiert die Einrichtung nicht
-- feat: Hinweis an das Modell: GUI-Tests und Screenshots über `xvfb-run` im selben Befehl, `git init` bei fehlendem Repository, neues GitHub-Repository nur nach Rückfrage
+- fix: switches in the settings were far too wide (label column)
+- fix: "Log in to GitHub" takes over the CLI login automatically afterwards; if the CLI is already logged in, it connects right away
+- feat: optional setup step "Tools for tests" (xvfb, curl, gh, python3-tk), does not block the setup
+- feat: note to the model: GUI tests and screenshots via `xvfb-run` in the same command, `git init` if there is no repository, new GitHub repository only after asking
 
 ## [0.2.0] - 2026-12-14
-- feat: „Für diese Sitzung erlauben“ gilt bei Shell-Befehlen für den Befehlsanfang (z. B. alle `pytest …`), Datei-Tools teilen sich eine Freigabe. Befehle mit `$(…)`, Backticks oder Wrappern (`bash -c`, `sudo` …) werden nie gemerkt
-- feat: Modus „Autonom“ (`/autonom an|aus`, `SACA_AUTONOMOUS=1`, Schalter im Launcher): keine Rückfragen im Projektordner, Sandbox bleibt strikt, außerhalb und `WebFetch` fragen weiter
-- feat: Netzliste für die Sandbox (pip, npm, optional GitHub, erweiterbar mit `SACA_ALLOWED_DOMAINS`) und beschreibbarer pip-Cache `~/.cache/saca/pip`
-- feat: Hinweis an das Modell (Modell, Restbudget, Freigabemodus, Sandbox-Grenzen, testen und Doku pflegen)
-- feat: GitHub-Zugang (`SACA_GITHUB=1` + `GH_TOKEN`, Launcher: „Von GitHub-CLI übernehmen“, „Bei GitHub anmelden“, Token eingeben): Push auf Feature-Branches erlaubt; Force-Push, Löschen von Remote-Branches und Push auf `main`/`master` bleiben gesperrt
-- feat: `/status` und Statuszeile zeigen Freigabemodus und GitHub-Zugang
-- feat: Launcher-Einrichtung installiert zusätzlich `git` (Pflicht) sowie `python3-tk` und `gh` (optional)
-- docs: Projektauftrag um Modus „Autonom“ (3.3a), GitHub-Zugang (3.3b) und Meilensteine 6–8 erweitert; Realtest-Befunde vom 14.12.2026 in `docs/entscheidungen.md`
+- feat: "Allow for this session" applies to the beginning of shell commands (e.g. all `pytest …`), file tools share one approval. Commands with `$(…)`, backticks or wrappers (`bash -c`, `sudo` …) are never remembered
+- feat: "Autonomous" mode (`/autonom an|aus`, `SACA_AUTONOMOUS=1`, switch in the launcher): no questions inside the project folder, sandbox stays strict, outside paths and `WebFetch` still ask
+- feat: network list for the sandbox (pip, npm, optionally GitHub, extendable with `SACA_ALLOWED_DOMAINS`) and writable pip cache `~/.cache/saca/pip`
+- feat: note to the model (model, remaining budget, approval mode, sandbox limits, test and keep docs up to date)
+- feat: GitHub access (`SACA_GITHUB=1` + `GH_TOKEN`, launcher: "Take over from GitHub CLI", "Log in to GitHub", enter token): push to feature branches allowed; force push, deleting remote branches and push to `main`/`master` stay blocked
+- feat: `/status` and the status line show approval mode and GitHub access
+- feat: launcher setup additionally installs `git` (required) as well as `python3-tk` and `gh` (optional)
 
 ## [0.1.3] - 2026-12-11
-- fix: Die gepackte Exe startete keine Terminal-Sitzung (Exit-Code `0xC000013A`), weil `OpenConsole.exe` und `winpty-agent.exe` von pywinpty im Paket fehlten. Der Build nimmt sie jetzt mit auf und prüft das Paket; neuer Selbsttest `saca-launcher.exe --selftest` (schreibt `selftest.txt` im Einstellungsordner)
-- fix: Endet der Prozess, bevor die Oberfläche die Sitzungs-ID kennt, blieb das Terminal leer und ohne Meldung; das Ende wird jetzt nachgeliefert
-- feat: Diagnose für Sitzungen, die sofort enden (Exit-Code, Ausgabe, `wsl --version`); Knopf „Diagnose kopieren“ im Ende-Banner; ein stiller zweiter Startversuch, falls WSL noch hochfährt
+- fix: the packaged exe did not start a terminal session (exit code `0xC000013A`) because `OpenConsole.exe` and `winpty-agent.exe` of pywinpty were missing from the package. The build now includes them and checks the package; new self test `saca-launcher.exe --selftest` (writes `selftest.txt` in the settings folder)
+- fix: if the process ended before the UI knew the session ID, the terminal stayed empty with no message; the end is now delivered afterwards
+- feat: diagnostics for sessions that end immediately (exit code, output, `wsl --version`); "Copy diagnostics" button in the end banner; one silent second start attempt in case WSL is still booting
 
 ## [0.1.2] - 2026-12-11
-- fix: Demo und Sitzungen endeten sofort, wenn `saca` unter einem anderen Linux-Benutzer installiert war als dem späteren Standardbenutzer. Nach der Ubuntu-Installation wird WSL jetzt komplett neu gestartet (`wsl --shutdown`) und der Benutzer geprüft; greift das nicht, zeigt der Assistent „Jetzt neu starten“. Vor jeder Sitzung wird geprüft, ob `saca` in der Distribution vorhanden ist
-- feat: der Neustart-Dialog erscheint nach der WSL-Aktivierung automatisch; das Ende-Banner zeigt den Exit-Code
+- fix: demo and sessions ended immediately when `saca` was installed under a different Linux user than the later default user. After the Ubuntu installation WSL is now fully restarted (`wsl --shutdown`) and the user is checked; if that does not help, the assistant shows "Restart now". Before every session it is checked that `saca` exists in the distribution
+- feat: the restart dialog appears automatically after enabling WSL; the end banner shows the exit code
 
 ## [0.1.1] - 2026-12-11
-- fix: Launcher-Einrichtung auf frischem Windows: WSL-Feature, Neustart (Knopf „Jetzt neu starten“) und Ubuntu-Installation sind getrennte Schritte; nach dem Neustart geht es bei der Distribution weiter, statt wieder „WSL installieren“ zu zeigen. Ubuntu wird ohne interaktive Benutzerabfrage eingerichtet (Benutzer `saca`)
+- fix: launcher setup on a fresh Windows: WSL feature, restart ("Restart now" button) and Ubuntu installation are separate steps; after the restart setup continues at the distribution instead of showing "Install WSL" again. Ubuntu is set up without an interactive user prompt (user `saca`)
 
 ## [0.1.0] - 2026-12-11
-- feat: Launcher: Updater in den Einstellungen (sucht auf der GitHub-Releases-Seite nach `saca-setup-<version>.exe`, lädt nur von dort, prüft die SHA-256-Prüfsumme sofern GitHub sie liefert, startet den Installer); Credits für die TagBube-Organisation im Über-Tab
-- feat: Windows-Launcher (`launcher/`): eigenes Fenster mit Projekte-Übersicht, Einstellungen mit API-Schlüsselprofilen (Windows-Anmeldeinformationsspeicher), Einrichtungs-Assistent für WSL2 und Terminal-Tabs; Installer `saca-setup-<version>.exe` (Inno Setup, pro Benutzer)
-- feat: Startmodell und Budget über `SACA_MODEL` und `SACA_BUDGET_USD`
-- chore: Version 0.1.0
-- feat: `/compact` und `/resume`, README nach Auftrag (Projektauftrag liegt jetzt in `docs/projektauftrag.md`) (Meilenstein 5)
-- fix: ohne Terminal keine Key- oder Vertrauensabfrage, sondern klare Fehlermeldung
-- feat: Befehle `/help /model /clear /cost /status /budget /exit` mit Vorschlag bei Tippfehlern (Meilenstein 4)
-- feat: Sitzungsbudget (Standard 2 $) mit Warnung bei 80 %, Sperre bei 100 % und Fortschrittsbalken in der Statuszeile
-- feat: `saca demo`: Oberfläche ohne API-Key ausprobieren (Skript, kein Netz)
-- feat: Rechteschicht mit Rückfragen, Pfadwächter, `AskUserQuestion`, `git push`-Hook, Sandbox-Optionen und Vertrauensabfrage mit Dateiliste (Meilenstein 3)
-- feat: Key-Auflösung (Env, Schlüsselbund, Abfrage), Env-Bereinigung und Prüfung von `apiKeySource` (Meilenstein 2)
-- feat: SDK-Adapter mit Fake-Backend für Tests, Streaming-REPL, ruhige Oberfläche (`ui.py`)
-- feat: Projekt-Shortcuts (`saca add/list/remove/<name>`) und Vertrauensabfrage pro Ordner
-- chore: Repo-Gerüst angelegt (Meilenstein 1)
+- feat: launcher: updater in the settings (looks for `saca-setup-<version>.exe` on the GitHub releases page, downloads only from there, verifies the SHA-256 checksum if GitHub provides it, starts the installer); credits for the TagBube organisation in the About tab
+- feat: Windows launcher (`launcher/`): own window with project overview, settings with API key profiles (Windows Credential Manager), setup assistant for WSL2 and terminal tabs; installer `saca-setup-<version>.exe` (Inno Setup, per user)
+- feat: start model and budget via `SACA_MODEL` and `SACA_BUDGET_USD`
+- chore: version 0.1.0
+- feat: `/compact` and `/resume`, README as specified (milestone 5)
+- fix: without a terminal no key or trust prompt, but a clear error message
+- feat: commands `/help /model /clear /cost /status /budget /exit` with a suggestion for typos (milestone 4)
+- feat: session budget (default $2) with a warning at 80 %, block at 100 % and a progress bar in the status line
+- feat: `saca demo`: try the interface without an API key (script, no network)
+- feat: permission layer with questions, path guard, `AskUserQuestion`, `git push` hook, sandbox options and trust prompt with a file list (milestone 3)
+- feat: key resolution (env, keyring, prompt), env cleaning and check of `apiKeySource` (milestone 2)
+- feat: SDK adapter with a fake backend for tests, streaming REPL, calm interface (`ui.py`)
+- feat: project shortcuts (`saca add/list/remove/<name>`) and a trust prompt per folder
+- chore: repository scaffold created (milestone 1)

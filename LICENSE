@@ -20,5 +20,37 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-Hinweis: Abhängigkeiten (u. a. claude-agent-sdk) stehen unter eigenen
-Bedingungen. Für das Claude Agent SDK gelten Anthropics Commercial Terms.
+--------------------------------------------------------------------------
+
+Notes (these are explanations, not additional licence terms)
+
+Local operation and keys
+  saca and its Windows launcher run entirely on your computer. The project
+  operates no server and collects no telemetry or usage statistics.
+  saca does not write API keys or GitHub tokens to files, logs or session
+  files. Keys you add in the launcher are kept only in the Windows Credential
+  Manager (the launcher's key profiles and GitHub token). If you use the
+  terminal agent directly, it reads ANTHROPIC_API_KEY or your system keyring
+  and can store a key there only if you tell it to. A key is passed to the
+  agent as an environment variable for the running session. You can delete
+  stored keys at any time in the launcher settings or in your system store.
+  Settings and the project list are plain JSON files in your user folder and
+  contain no secrets.
+
+Network traffic
+  Your prompts, the files the agent reads and command output are sent to the
+  Anthropic API using your own API key. The launcher contacts GitHub only for
+  the optional update check and, if you switch it on, for the GitHub access
+  of the agent. Shell commands of the agent can reach only the domains
+  allowed in the sandbox settings.
+
+Third-party components
+  Dependencies keep their own licences (see launcher/THIRD_PARTY.md). The
+  Claude Agent SDK and the CLI it ships are not part of this repository; they
+  are installed as a dependency and are subject to Anthropic's Commercial
+  Terms and Usage Policy, which also govern what that component does on its
+  own.
+
+Not affiliated
+  This is an unofficial project. It is not developed, endorsed or supported
+  by Anthropic. Claude is a trademark of Anthropic.
