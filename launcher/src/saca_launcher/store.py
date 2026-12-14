@@ -28,6 +28,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "autonomous": False,
     "github": False,
     "github_login": None,
+    "github_kind": None,  # "cli" (all repositories) or "token" (entered by hand)
     "allowed_domains": "",  # extra domains for the sandbox, comma separated
 }
 
@@ -88,6 +89,7 @@ class Store:
             "autonomous",
             "github",
             "github_login",
+            "github_kind",
             "allowed_domains",
         }
         current = self.settings()

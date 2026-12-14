@@ -508,8 +508,11 @@ async function renderGithub() {
   const status = await api().github_status();
   const connected = status.connected;
   $("#gh-title").textContent = connected ? `Verbunden als ${st.github_login || "?"}` : "Nicht verbunden";
+  const scope = st.github_kind === "cli"
+    ? "CLI-Login, gilt für alle deine Repositories"
+    : "eigenes Token";
   $("#gh-meta").textContent = connected
-    ? (st.github ? "Zugang für den Agenten ist an" : "Zugang für den Agenten ist aus")
+    ? `${scope} · Zugang für den Agenten ist ${st.github ? "an" : "aus"}`
     : (status.cli ? "GitHub-CLI gefunden" : "GitHub-CLI nicht gefunden: Token eingeben oder gh installieren");
   $("#gh-row").classList.toggle("active", connected && !!st.github);
   $("#btn-gh-disconnect").classList.toggle("hidden", !connected);

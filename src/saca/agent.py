@@ -29,10 +29,18 @@ def sandbox_settings(
         "allowUnsandboxedCommands": False,
         "autoAllowBashIfSandboxed": autonomous,
         # Sandboxed commands must not see the key (test: `env` in the agent).
-        "credentials": {"envVars": [{"name": "ANTHROPIC_API_KEY", "mode": "deny"}]},
+        # The CLI's own messaging token is not needed by shell commands (realtest 14.12.).
+        "credentials": {
+            "envVars": [
+                {"name": "ANTHROPIC_API_KEY", "mode": "deny"},
+                {"name": "CLAUDE_CODE_MESSAGING_TOKEN", "mode": "deny"},
+            ]
+        },
     }
     if allowed_domains:
-        settings["network"] = {"allowedDomains": list(allowed_domains)}
+        # strictAllowlist: refuse every other host instead of handing it to the permission
+        # flow (realtest 14.12.: example.com was reachable without it).
+        settings["network"] = {"allowedDomains": list(allowed_domains), "strictAllowlist": True}
     if writable:
         settings["filesystem"] = {"allowWrite": list(writable)}
     return settings

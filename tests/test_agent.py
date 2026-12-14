@@ -157,7 +157,11 @@ def test_autonomous_and_github_options(tmp_path):
     assert sandbox["failIfUnavailable"] is True
     assert sandbox["allowUnsandboxedCommands"] is False
     assert {"name": "ANTHROPIC_API_KEY", "mode": "deny"} in sandbox["credentials"]["envVars"]
+    assert {"name": "CLAUDE_CODE_MESSAGING_TOKEN", "mode": "deny"} in sandbox["credentials"][
+        "envVars"
+    ]
     assert sandbox["network"]["allowedDomains"] == ["pypi.org", "github.com"]
+    assert sandbox["network"]["strictAllowlist"] is True
     assert sandbox["filesystem"]["allowWrite"] == [str(tmp_path / "cache" / "pip")]
     assert opts.permission_mode == "default"  # never bypassPermissions
     assert opts.env["GH_TOKEN"] == token

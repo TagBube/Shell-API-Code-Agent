@@ -9,9 +9,9 @@ Grundlage: Projektauftrag Abschnitt 3.3, 3.3a, 3.3b. Stand: Meilenstein 8 (14.12
 | `can_use_tool` (`permissions.py`) | Nichts ist vorab erlaubt (`allowed_tools=[]`). Jede Änderung fragt: einmal / Sitzung / ablehnen mit Begründung. Im Modus „Autonom“ entfällt die Frage im Projektordner | Fragt der Nutzer unbedacht ja oder ist „Autonom“ an, ist es erlaubt |
 | Pfadwächter | Datei-Tools außerhalb des Projektordners fragen immer, ohne Merken für die Sitzung. Symlinks werden aufgelöst | Nur für Tools mit Pfad-Argument |
 | `git push`-Hook | Ohne GitHub-Zugang: blockiert jeden `git push` (auch `git -C x push`, in Ketten, in `sh -c "..."`). Mit Zugang: blockiert Force-Push (`-f`, `--force*`, `+ref`), Löschen (`--delete`, `-d`, `:ref`, `--prune`), `--mirror`, `--all`, Push auf `main`/`master` (auch über den aktuellen Branch) und verschachtelte Pushes | Best effort. Echte Grenze für `main`: Branch-Schutz auf GitHub und ein Token nur für ausgewählte Repos |
-| Netzliste | `sandbox.network.allowedDomains`: pip, npm, mit GitHub-Zugang GitHub, plus eigene Einträge | Gilt für Shell-Befehle; `WebFetch` läuft außerhalb der Sandbox und fragt deshalb immer |
+| Netzliste | `sandbox.network.allowedDomains` mit `strictAllowlist: true`: pip, npm, mit GitHub-Zugang GitHub, plus eigene Einträge; alles andere wird ohne Rückfrage abgelehnt | Gilt für Shell-Befehle; `WebFetch` läuft außerhalb der Sandbox und fragt deshalb immer |
 | Vertrauensabfrage | `CLAUDE.md`, Hooks und Freigaben eines Ordners werden erst nach Zustimmung geladen | Pro Ordner gemerkt |
-| Key-Schutz | Key per `credentials.envVars` (`deny`) vor Sandbox-Befehlen versteckt, aus Fehlertexten entfernt, nie in Dateien | Der Agent-Prozess selbst kennt den Key |
+| Key-Schutz | Key und `CLAUDE_CODE_MESSAGING_TOKEN` per `credentials.envVars` (`deny`) vor Sandbox-Befehlen versteckt, aus Fehlertexten entfernt, nie in Dateien | Der Agent-Prozess selbst kennt den Key |
 | GitHub-Token | Nur mit Schalter als `GH_TOKEN` an den Agenten, sonst `GH_TOKEN`/`GITHUB_TOKEN` geleert. git liest es über einen Credential-Helper aus der Umgebung, keine Datei. GitHub-Tokens werden aus Fehlertexten entfernt | Für Sandbox-Befehle sichtbar (gewollt, sonst kein Push). Darum ein fein granuliertes Token nur für ausgewählte Repos |
 | Anmelde-Wächter | Abbruch, wenn `apiKeySource` nicht `ANTHROPIC_API_KEY` ist | Siehe `architektur.md` |
 
@@ -31,5 +31,5 @@ Es fehlt der Test mit echtem Key: Sandbox gegen echte Ausbrüche, `env` im Agent
 
 ## Bekannte Lücken
 - Weitere Datei-Zugriffe der Sandbox (z. B. Lesen von `~/.ssh`) sind nicht eingeschränkt. Mögliche Härtung: `sandbox.filesystem.denyRead`. Offen, ob gewünscht.
-- Netz: Ob eine nicht erlaubte Domain im SDK-Modus `default` blockiert oder über `can_use_tool` nachgefragt wird, ist laut Doku nicht beschrieben. Im Realtest prüfen.
+- `GH_TOKEN` ist für Sandbox-Befehle im Klartext sichtbar. `credentials.envVars` mit `mask` würde nur einen Platzhalter zeigen, setzt aber TLS-Terminierung im Proxy voraus; ob git-Push über HTTPS damit klappt, ist nicht dokumentiert. Bis zu einem Test: fein granuliertes Token nur für ausgewählte Repos.
 - Der pip-Cache `~/.cache/saca/pip` ist für Sandbox-Befehle beschreibbar (`filesystem.allowWrite`).

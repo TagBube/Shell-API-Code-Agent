@@ -234,3 +234,14 @@ def test_cli_login_when_already_logged_in_connects_directly(tmp_path, monkeypatc
     api = api_mod.Api(Store(tmp_path / "cfg"))
     res = api.github_cli_login()
     assert res["ok"] and res["done"] and res["settings"]["github_login"] == "octo"
+
+
+def test_github_kind_marks_cli_tokens(tmp_path, monkeypatch):
+    from saca_launcher import api as api_mod
+    from saca_launcher import github
+
+    monkeypatch.setattr(github, "whoami", lambda t: "octo")
+    monkeypatch.setattr(github, "save_token", lambda t: None)
+    api = api_mod.Api(Store(tmp_path / "cfg"))
+    assert api.github_set_token("gho_" + "a" * 36)["settings"]["github_kind"] == "cli"
+    assert api.github_set_token("github_pat_" + "b" * 30)["settings"]["github_kind"] == "token"

@@ -85,3 +85,8 @@ Laut SDK-Doku nicht gesichert und im nächsten Realtest zu prüfen:
 - `curl` fehlte in der Distribution: kommt mit demselben optionalen Schritt.
 - Kein Repository im Testordner: Der Agent soll `git init` selbst ausführen; ein GitHub-Repository legt er nur nach Rückfrage an.
 - Gewollt und unverändert: kein `sudo`; `.claude/settings.json`, `.claude/skills`, `.claude/hooks` sowie `.bashrc`, `.mcp.json`, `.vscode` sind für Sandbox-Befehle gesperrt bzw. Platzhalter. Sonst könnte ein Agent (etwa nach einer Prompt-Injection) dauerhafte Hooks oder Freigaben anlegen. Skills und Hooks legt die Person selbst an.
+
+## Dritter Realtest-Bericht (14.12.2026, 0.2.1)
+- Realtest Nr. 27 bestanden: `ANTHROPIC_API_KEY` ist in der Sandbox nicht sichtbar. Sichtbar waren `GH_TOKEN` (gewollt, mit GitHub-Zugang; hier das CLI-Token `gho_…` für alle Repos) und `CLAUDE_CODE_MESSAGING_TOKEN` (von der CLI selbst, Nachrichten zwischen Sitzungen). Neu: Letzterer per `deny` ausgeblendet; laut Doku ist die Anmeldung damit unter Linux/WSL2 optional.
+- Realtest Nr. 26 nicht bestanden: `example.com` antwortete trotz Netzliste mit 200. Laut Doku gehen unbekannte Hosts ohne `strictAllowlist` in den Freigabeablauf; im Modus „Autonom“ hat unsere Rechteschicht sie sehr wahrscheinlich durchgelassen (welcher Tool-Name dabei ankommt, ist nicht dokumentiert). Neu: `network.strictAllowlist: true`, abgelehnte Hosts melden laut Doku `CONNECT tunnel failed, response 403`.
+- `mask` für `GH_TOKEN` zurückgestellt: braucht `network.tlsTerminate`, git über HTTPS ist dafür nicht dokumentiert. Eigener Test nötig.

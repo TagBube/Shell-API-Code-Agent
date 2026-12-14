@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-14
+- fix: Netzliste der Sandbox ist jetzt strikt (`strictAllowlist`): im Realtest war `example.com` trotz Liste erreichbar, weil unbekannte Hosts in den Freigabeablauf gingen und „Autonom“ sie durchließ
+- fix: `CLAUDE_CODE_MESSAGING_TOKEN` der CLI ist für Sandbox-Befehle ausgeblendet
+- feat: Launcher zeigt, ob GitHub über den CLI-Login (alle Repositories) oder ein eigenes Token verbunden ist
+
 ## [0.2.1] - 2026-12-14
 - fix: Schalter in den Einstellungen waren viel zu breit (Label-Spalte)
 - fix: „Bei GitHub anmelden“ übernimmt die CLI-Anmeldung danach automatisch; ist die CLI schon angemeldet, wird sofort verbunden

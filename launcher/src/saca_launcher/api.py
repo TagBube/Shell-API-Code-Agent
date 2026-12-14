@@ -406,7 +406,9 @@ class Api:
             github.save_token(token)
         except github.GithubError as exc:
             return {"ok": False, "error": str(exc)}
-        self._store.update_settings({"github_login": login})
+        # gho_ = OAuth token of the GitHub CLI: access to all repositories of the account.
+        kind = "cli" if token.startswith("gho_") else "token"
+        self._store.update_settings({"github_login": login, "github_kind": kind})
         return {"ok": True, **self.state()}
 
     def github_status(self) -> dict[str, Any]:
@@ -473,7 +475,7 @@ class Api:
 
     def github_disconnect(self) -> dict[str, Any]:
         github.delete_token()
-        self._store.update_settings({"github": False, "github_login": None})
+        self._store.update_settings({"github": False, "github_login": None, "github_kind": None})
         return self.state()
 
     # ------------------------------------------------------------ projects
