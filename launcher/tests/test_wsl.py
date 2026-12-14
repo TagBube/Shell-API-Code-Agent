@@ -153,7 +153,8 @@ def test_distro_waits_for_reboot_when_default_user_not_active(tmp_path, monkeypa
     )
     res = api.setup_check()
     assert store.settings()["reboot_pending"] is False
-    assert res["items"][1]["status"] == "ok" and len(res["items"]) == 4
+    assert res["items"][1]["status"] == "ok" and len(res["items"]) == 5
+    assert res["items"][3]["id"] == "tools" and res["items"][3]["optional"]
 
 
 def test_session_requires_saca_in_distro(tmp_path, monkeypatch):
@@ -197,3 +198,40 @@ def test_session_env_never_forwards_inherited_github_token():
 
 def test_packages_script_installs_git():
     assert " git" in wsl.PACKAGES_SCRIPT and "python3-tk" in wsl.PACKAGES_SCRIPT
+
+
+def test_missing_optional_tools_do_not_block_setup(tmp_path, monkeypatch):
+    from saca_launcher import api as api_mod
+    from saca_launcher.store import Store
+
+    api = api_mod.Api(Store(tmp_path / "cfg"))
+    distro = [{"name": "Debian", "state": "Stopped", "version": 2, "default": True}]
+    monkeypatch.setattr(api_mod.wsl, "list_distros", lambda: distro)
+    monkeypatch.setattr(api_mod.wsl, "wsl_works", lambda: True)
+    monkeypatch.setattr(api_mod, "wheel_version", lambda w: None)
+    monkeypatch.setattr(
+        api_mod.wsl,
+        "check_environment",
+        lambda d: {
+            "python": "3.13",
+            "python_ok": True,
+            "venv": True,
+            "bwrap": True,
+            "bwrap_installed": True,
+            "socat": True,
+            "git": True,
+            "apt": True,
+            "saca": "0.2.0",
+            "tools_missing": ["xvfb", "curl"],
+        },
+    )
+    res = api.setup_check()
+    tools = next(i for i in res["items"] if i["id"] == "tools")
+    assert tools["status"] == "todo" and tools["action"] == "packages" and tools["optional"]
+    assert "xvfb" in tools["detail"]
+    assert res["ready"] is True
+
+
+def test_env_script_reports_optional_tools():
+    assert "tools_missing=" in wsl.ENV_SCRIPT and "xvfb-run" in wsl.ENV_SCRIPT
+    assert "xvfb" in wsl.PACKAGES_SCRIPT and "curl" in wsl.PACKAGES_SCRIPT

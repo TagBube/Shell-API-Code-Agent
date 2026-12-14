@@ -78,3 +78,10 @@ Laut SDK-Doku nicht gesichert und im nächsten Realtest zu prüfen:
 - GitHub-Token als `GH_TOKEN`, git-Anmeldung über `GIT_CONFIG_COUNT`/`credential.https://github.com.helper`, der das Token aus der Umgebung liest. So entsteht keine Datei mit dem Token. `GIT_TERMINAL_PROMPT=0`, damit git nie interaktiv fragt.
 - Push-Geländer prüfen den aktuellen Branch des Projektordners (`git rev-parse`), wenn kein Ziel angegeben ist. Ist er nicht ermittelbar, wird abgelehnt (fail closed). Wechselt der Agent im selben Befehl den Ordner, kann die Prüfung danebenliegen: daher der Hinweis auf Branch-Schutz bei GitHub.
 - Launcher: GitHub-Verbindung über `gh auth token` der Windows-CLI oder ein eingegebenes Token, Prüfung über `GET https://api.github.com/user`. `git` ist jetzt Pflichtpaket der Einrichtung (ohne git kann der Agent nicht committen), `python3-tk` und `gh` optional.
+
+## Zweiter Realtest-Bericht (14.12.2026, Agent mit Sonnet)
+- Rückfragen und Netz waren kein Thema mehr. Offen gemeldet:
+- Display: `tk.Tk()` erreicht `:0` nicht, weil die Sandbox ein eigenes Netz hat und Unix-Sockets unter Linux nicht freigegeben werden. **Entscheidung:** kein Zugriff auf das echte Display (`allowAllUnixSockets` würde auch Docker- oder SSH-Agent-Sockets öffnen). Stattdessen optional `xvfb` (virtuelles Display im selben Befehl) über den neuen Einrichtungsschritt „Werkzeuge für Tests“, Screenshots z. B. mit Pillow. Im Realtest prüfen.
+- `curl` fehlte in der Distribution: kommt mit demselben optionalen Schritt.
+- Kein Repository im Testordner: Der Agent soll `git init` selbst ausführen; ein GitHub-Repository legt er nur nach Rückfrage an.
+- Gewollt und unverändert: kein `sudo`; `.claude/settings.json`, `.claude/skills`, `.claude/hooks` sowie `.bashrc`, `.mcp.json`, `.vscode` sind für Sandbox-Befehle gesperrt bzw. Platzhalter. Sonst könnte ein Agent (etwa nach einer Prompt-Injection) dauerhafte Hooks oder Freigaben anlegen. Skills und Hooks legt die Person selbst an.

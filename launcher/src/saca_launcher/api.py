@@ -131,7 +131,14 @@ class Api:
 
         items: list[dict[str, Any]] = []
 
-        def item(item_id: str, title: str, ok: bool, detail: str, action: str | None = None):
+        def item(
+            item_id: str,
+            title: str,
+            ok: bool,
+            detail: str,
+            action: str | None = None,
+            optional: bool = False,
+        ):
             items.append(
                 {
                     "id": item_id,
@@ -139,6 +146,7 @@ class Api:
                     "status": "ok" if ok else "todo",
                     "detail": detail,
                     "action": None if ok else action,
+                    "optional": optional,
                 }
             )
 
@@ -196,6 +204,19 @@ class Api:
                 else "Es fehlt: " + ", ".join(missing),
                 "packages" if env["apt"] else None,
             )
+            tools = env.get("tools_missing", [])
+            item(
+                "tools",
+                "Werkzeuge für Tests (optional)",
+                not tools,
+                "xvfb, curl, gh, python3-tk vorhanden"
+                if not tools
+                else "Fehlt: "
+                + ", ".join(tools)
+                + ". Für GUI-Tests, Screenshots und Pull Requests.",
+                "packages" if env["apt"] and packages_ok else None,
+                optional=True,
+            )
             installed_ver = env["saca"]
             saca_ok = bool(installed_ver) and (wheel_ver is None or installed_ver == wheel_ver)
             if not installed_ver:
@@ -208,7 +229,7 @@ class Api:
         elif distro:
             item("packages", "Sandbox und Python", False, env_error or "nicht prüfbar", None)
 
-        ready = all(i["status"] == "ok" for i in items) and bool(items)
+        ready = all(i["status"] == "ok" or i.get("optional") for i in items) and bool(items)
         self._ready = ready
         if distro and distro != settings.get("distro"):
             self._store.update_settings({"distro": distro})

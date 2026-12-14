@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-14
+- fix: Schalter in den Einstellungen waren viel zu breit (Label-Spalte)
+- fix: „Bei GitHub anmelden“ übernimmt die CLI-Anmeldung danach automatisch; ist die CLI schon angemeldet, wird sofort verbunden
+- feat: optionaler Einrichtungsschritt „Werkzeuge für Tests“ (xvfb, curl, gh, python3-tk), blockiert die Einrichtung nicht
+- feat: Hinweis an das Modell: GUI-Tests und Screenshots über `xvfb-run` im selben Befehl, `git init` bei fehlendem Repository, neues GitHub-Repository nur nach Rückfrage
+
 ## [0.2.0] - 2026-12-14
 - feat: „Für diese Sitzung erlauben“ gilt bei Shell-Befehlen für den Befehlsanfang (z. B. alle `pytest …`), Datei-Tools teilen sich eine Freigabe. Befehle mit `$(…)`, Backticks oder Wrappern (`bash -c`, `sudo` …) werden nie gemerkt
 - feat: Modus „Autonom“ (`/autonom an|aus`, `SACA_AUTONOMOUS=1`, Schalter im Launcher): keine Rückfragen im Projektordner, Sandbox bleibt strikt, außerhalb und `WebFetch` fragen weiter

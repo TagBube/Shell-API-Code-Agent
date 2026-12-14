@@ -71,8 +71,14 @@ def agent_hint(
         "Python-Pakete in eine virtuelle Umgebung im Projekt installieren "
         "(python3 -m venv .venv), nicht systemweit.",
         "Arbeitsweise: Nach Änderungen die Tests ausführen und Fehler beheben. Doku und "
-        "CHANGELOG bei Verhaltensänderungen mitpflegen. GUI-Programme lassen sich hier nicht "
-        "anzeigen; Logik so schreiben, dass sie ohne Fenster testbar ist.",
+        "CHANGELOG bei Verhaltensänderungen mitpflegen.",
+        "GUI: Das echte Display ist aus der Sandbox nicht erreichbar. Für GUI-Tests und "
+        "Screenshots ein virtuelles Display im selben Befehl nutzen, falls installiert: "
+        "xvfb-run -a python3 app.py, Screenshots z. B. mit Pillow (pip in der venv) im selben "
+        "xvfb-run-Aufruf. Logik möglichst ohne Fenster testbar halten. curl kann fehlen, dann "
+        "Python (urllib).",
+        "Git: Ist der Ordner kein Repository, mit git init anlegen. Ein neues Repository auf "
+        "GitHub nur nach Rückfrage beim Nutzer anlegen.",
     ]
     if github:
         lines.append(

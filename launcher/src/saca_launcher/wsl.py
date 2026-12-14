@@ -182,6 +182,12 @@ else
 fi
 if command -v socat >/dev/null 2>&1; then echo "socat=1"; else echo "socat=0"; fi
 if command -v git >/dev/null 2>&1; then echo "git=1"; else echo "git=0"; fi
+T=""
+command -v xvfb-run >/dev/null 2>&1 || T="$T xvfb"
+command -v curl >/dev/null 2>&1 || T="$T curl"
+command -v gh >/dev/null 2>&1 || T="$T gh"
+python3 -c 'import tkinter' 2>/dev/null || T="$T python3-tk"
+echo "tools_missing=$T"
 if command -v apt-get >/dev/null 2>&1; then echo "apt=1"; else echo "apt=0"; fi
 S="$HOME/.local/share/saca/venv/bin/saca"
 if [ -x "$S" ]; then echo "saca=$("$S" version 2>/dev/null)"; else echo "saca="; fi
@@ -215,6 +221,7 @@ def check_environment(distro: str) -> dict[str, Any]:
         "bwrap_installed": r.get("bwrap") == "1",
         "socat": r.get("socat") == "1",
         "git": r.get("git") == "1",
+        "tools_missing": r.get("tools_missing", "").split(),
         "apt": r.get("apt") == "1",
         "saca": r.get("saca", ""),
     }
@@ -229,8 +236,9 @@ fi
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y python3 python3-venv python3-pip bubblewrap socat git
-# Optional for the agent: Tk for GUI projects, GitHub CLI for pull requests.
-apt-get install -y python3-tk || echo "python3-tk nicht verfügbar (optional)."
+# Optional for the agent: Tk and a virtual display (xvfb) for GUI tests and screenshots,
+# curl, GitHub CLI for pull requests.
+apt-get install -y python3-tk xvfb xauth curl || echo "Test-Werkzeuge fehlen (optional)."
 apt-get install -y gh || echo "GitHub-CLI (gh) nicht verfügbar (optional)."
 echo "Pakete installiert."
 """.strip()
