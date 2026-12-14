@@ -146,6 +146,7 @@ def test_distro_waits_for_reboot_when_default_user_not_active(tmp_path, monkeypa
             "bwrap": True,
             "bwrap_installed": True,
             "socat": True,
+            "git": True,
             "apt": True,
             "saca": "0.1.2",
         },
@@ -166,3 +167,33 @@ def test_session_requires_saca_in_distro(tmp_path, monkeypatch):
     monkeypatch.setattr(api_mod.wsl, "saca_installed", lambda d: False)
     assert api.session_start(None, 24, 80, "demo") == {"ok": False, "error": "setup_required"}
     assert api._ready is False
+
+
+def test_session_env_forwards_autonomous_github_and_domains():
+    token = "github_pat_" + "q" * 30
+    env = wsl.session_env(
+        {"WSLENV": "FOO", "GH_TOKEN": "inherited"},
+        None,
+        None,
+        None,
+        autonomous=True,
+        github_token=token,
+        allowed_domains="example.org",
+    )
+    assert env["SACA_AUTONOMOUS"] == "1"
+    assert env["SACA_GITHUB"] == "1" and env["GH_TOKEN"] == token
+    assert env["SACA_ALLOWED_DOMAINS"] == "example.org"
+    names = env["WSLENV"].split(":")
+    assert {"FOO", "SACA_AUTONOMOUS", "SACA_GITHUB", "GH_TOKEN", "SACA_ALLOWED_DOMAINS"} <= set(
+        names
+    )
+
+
+def test_session_env_never_forwards_inherited_github_token():
+    env = wsl.session_env({"GH_TOKEN": "x", "WSLENV": "GH_TOKEN:FOO"}, None, None, None)
+    assert "GH_TOKEN" not in env and "SACA_GITHUB" not in env
+    assert env["WSLENV"] == "FOO"
+
+
+def test_packages_script_installs_git():
+    assert " git" in wsl.PACKAGES_SCRIPT and "python3-tk" in wsl.PACKAGES_SCRIPT

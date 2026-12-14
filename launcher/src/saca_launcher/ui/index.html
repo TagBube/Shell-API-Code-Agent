@@ -82,6 +82,34 @@
           </section>
 
           <section class="card">
+            <div class="card-head"><div><h2>Arbeitsweise</h2><p class="hint">Gilt für neue Sitzungen. Die Sandbox bleibt immer aktiv: Schreiben nur im Projektordner, Zugangsdaten versteckt, Netz nur zu erlaubten Domains.</p></div></div>
+            <div class="form-row">
+              <label for="set-autonomous">Autonom arbeiten</label>
+              <div class="inline"><label class="switch"><input id="set-autonomous" type="checkbox"><span></span></label><span class="hint">Shell-Befehle und Dateiänderungen im Projektordner laufen ohne Rückfrage. Pfade außerhalb und Webabrufe fragen weiter. Im Terminal: <code>/autonom an|aus</code>.</span></div>
+            </div>
+            <div class="form-row">
+              <label for="set-domains">Weitere Domains</label>
+              <div class="inline"><input id="set-domains" type="text" placeholder="z. B. example.org, *.mein-registry.dev" spellcheck="false"><span class="hint">Immer erlaubt: pypi.org, files.pythonhosted.org, registry.npmjs.org.</span></div>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-head">
+              <div><h2>GitHub</h2><p class="hint">Mit Zugang darf der Agent committen, auf Feature-Branches pushen und Pull Requests öffnen. Gesperrt bleiben Force-Push, das Löschen von Remote-Branches und Pushes direkt auf main/master. Das Token liegt im Windows-Anmeldeinformationsspeicher.</p></div>
+            </div>
+            <div class="rows"><div class="row" id="gh-row"><div class="grow"><div class="title" id="gh-title"></div><div class="meta" id="gh-meta"></div></div><button class="btn small danger hidden" id="btn-gh-disconnect">Trennen</button></div></div>
+            <div class="inline" id="gh-actions">
+              <button class="btn small" id="btn-gh-cli">Von GitHub-CLI übernehmen</button>
+              <button class="btn small ghost" id="btn-gh-login">Bei GitHub anmelden (CLI)</button>
+              <button class="btn small ghost" id="btn-gh-token">Token eingeben</button>
+            </div>
+            <div class="form-row">
+              <label for="set-github">Zugang für den Agenten</label>
+              <div class="inline"><label class="switch"><input id="set-github" type="checkbox"><span></span></label><span class="hint">Empfehlung: ein <a href="#" data-url="https://github.com/settings/personal-access-tokens/new">fein granuliertes Token</a> nur für die Repositories, an denen der Agent arbeiten soll. Der CLI-Login gilt für alle deine Repositories. Schütze main zusätzlich mit einer Branch-Regel auf GitHub.</span></div>
+            </div>
+          </section>
+
+          <section class="card">
             <div class="card-head"><div><h2>Terminal</h2></div></div>
             <div class="form-row">
               <label for="set-font">Schriftgröße</label>

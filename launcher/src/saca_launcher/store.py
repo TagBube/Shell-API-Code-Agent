@@ -23,7 +23,25 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "keys": [],  # [{id, name, last4, created}] - the keys themselves live in Credential Manager
     "setup_done": False,
     "reboot_pending": False,
+    # Projektauftrag 3.3a/3.3b: both off by default. The GitHub token itself lives in the
+    # Credential Manager; only the login name is stored here.
+    "autonomous": False,
+    "github": False,
+    "github_login": None,
+    "allowed_domains": "",  # extra domains for the sandbox, comma separated
 }
+
+_DOMAIN_RE = re.compile(r"^(\*\.)?[A-Za-z0-9.-]+(:\d+)?$")
+
+
+def clean_domains(value: str) -> str:
+    """Comma separated domain list; raises StoreError on an invalid entry."""
+    entries = [e.strip().lower() for e in str(value or "").replace(";", ",").split(",")]
+    entries = [e for e in entries if e]
+    bad = [e for e in entries if not _DOMAIN_RE.match(e)]
+    if bad:
+        raise StoreError(f"Ungültige Domain: {bad[0]}")
+    return ", ".join(dict.fromkeys(entries))
 
 
 class StoreError(Exception):
@@ -60,11 +78,26 @@ class Store:
         return merged
 
     def update_settings(self, changes: dict[str, Any]) -> dict[str, Any]:
-        allowed = {"distro", "model", "budget", "font_size", "setup_done", "reboot_pending"}
+        allowed = {
+            "distro",
+            "model",
+            "budget",
+            "font_size",
+            "setup_done",
+            "reboot_pending",
+            "autonomous",
+            "github",
+            "github_login",
+            "allowed_domains",
+        }
         current = self.settings()
         for key, value in changes.items():
             if key not in allowed:
                 continue
+            if key in ("autonomous", "github"):
+                value = bool(value)
+            if key == "allowed_domains":
+                value = clean_domains(value)
             if key == "model" and value not in MODELS:
                 raise StoreError("Unbekanntes Modell.")
             if key == "budget":

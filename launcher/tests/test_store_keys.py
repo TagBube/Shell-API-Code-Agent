@@ -120,3 +120,67 @@ def test_ui_and_icon_resolve_in_source_checkout():
 
     assert ui_index().exists()
     assert icon_path() is not None
+
+
+# ---- autonomous / GitHub settings (3.3a, 3.3b)
+def test_new_switches_default_off_and_domains_are_cleaned(tmp_path):
+    store = Store(tmp_path / "cfg")
+    st = store.settings()
+    assert st["autonomous"] is False and st["github"] is False
+    store.update_settings({"autonomous": 1, "allowed_domains": " Example.org; *.foo.dev ,"})
+    st = store.settings()
+    assert st["autonomous"] is True
+    assert st["allowed_domains"] == "example.org, *.foo.dev"
+    with pytest.raises(StoreError):
+        store.update_settings({"allowed_domains": "bad domain"})
+
+
+def test_github_token_storage_and_validation():
+    from saca_launcher import github
+
+    ring = FakeKeyring()
+    with pytest.raises(github.GithubError):
+        github.save_token("nope", backend=ring)
+    token = "github_pat_" + "w" * 30
+    github.save_token(f" {token} ", backend=ring)
+    assert github.get_token(backend=ring) == token
+    github.delete_token(backend=ring)
+    assert github.get_token(backend=ring) is None
+
+
+def test_github_token_from_cli():
+    from saca_launcher import github
+
+    class Proc:
+        def __init__(self, code, out):
+            self.returncode, self.stdout = code, out
+
+    token = "gho_" + "k" * 36
+    assert github.token_from_cli("gh", run=lambda *a, **k: Proc(0, token + "\n")) == token
+    assert github.token_from_cli("gh", run=lambda *a, **k: Proc(1, "")) is None
+
+
+def test_github_whoami_hides_token_in_errors():
+    import io
+    import urllib.error
+
+    from saca_launcher import github
+
+    token = "ghp_" + "s" * 36
+
+    def opener_401(request, timeout):
+        assert request.get_header("Authorization") == f"Bearer {token}"
+        raise urllib.error.HTTPError(request.full_url, 401, "no", {}, io.BytesIO())
+
+    with pytest.raises(github.GithubError) as err:
+        github.whoami(token, opener=opener_401)
+    assert token not in str(err.value)
+
+    class Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    assert github.whoami(token, opener=lambda r, timeout: Resp(b'{"login": "octo"}')) == "octo"

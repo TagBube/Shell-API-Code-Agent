@@ -16,7 +16,7 @@ import webbrowser
 from pathlib import Path
 from typing import Any
 
-from . import APP_NAME, __version__, keystore, updater, wsl
+from . import APP_NAME, __version__, github, keystore, updater, wsl
 from .paths import bundled_wheel, data_dir, wheel_version
 from .store import MODELS, Store, StoreError
 from .terminal import PtySession
@@ -27,6 +27,7 @@ ALLOWED_URL_PREFIXES = (
     "https://www.anthropic.com/",
     "https://console.anthropic.com/",
     "https://github.com/TagBube/",
+    github.FINE_GRAINED_URL,
 )
 HUES = 6  # number of avatar colours in the UI
 
@@ -172,7 +173,9 @@ class Api:
                     "distro_install",
                 )
         if env is not None:
-            packages_ok = env["python_ok"] and env["venv"] and env["bwrap"] and env["socat"]
+            packages_ok = (
+                env["python_ok"] and env["venv"] and env["bwrap"] and env["socat"] and env["git"]
+            )
             missing = []
             if not env["python_ok"]:
                 missing.append("Python 3.10+")
@@ -182,6 +185,8 @@ class Api:
                 missing.append("bubblewrap (Sandbox)")
             if not env["socat"]:
                 missing.append("socat")
+            if not env["git"]:
+                missing.append("git")
             item(
                 "packages",
                 "Sandbox und Python",
@@ -338,6 +343,8 @@ class Api:
 
     # ------------------------------------------------------------ settings and keys
     def settings_update(self, changes: dict[str, Any]) -> dict[str, Any]:
+        if changes.get("github") and github.get_token() is None:
+            return {"ok": False, "error": "Zuerst GitHub verbinden."}
         try:
             self._store.update_settings(changes)
             return {"ok": True, **self.state()}
@@ -369,6 +376,61 @@ class Api:
         if active == key_id:
             active = keys[0]["id"] if keys else None
         self._store.save_keys(keys, active)
+        return self.state()
+
+    # ------------------------------------------------------------ GitHub (3.3b)
+    def _github_connected(self, token: str) -> dict[str, Any]:
+        try:
+            login = github.whoami(token)
+            github.save_token(token)
+        except github.GithubError as exc:
+            return {"ok": False, "error": str(exc)}
+        self._store.update_settings({"github_login": login})
+        return {"ok": True, **self.state()}
+
+    def github_status(self) -> dict[str, Any]:
+        return {
+            "connected": github.get_token() is not None,
+            "login": self._store.settings().get("github_login"),
+            "cli": github.find_gh() is not None,
+        }
+
+    def github_from_cli(self) -> dict[str, Any]:
+        """Take over the login of the GitHub CLI on Windows."""
+        gh = github.find_gh()
+        if gh is None:
+            return {"ok": False, "error": "Die GitHub-CLI (gh) ist nicht installiert."}
+        token = github.token_from_cli(gh)
+        if token is None:
+            return {
+                "ok": False,
+                "need_login": True,
+                "error": "Die GitHub-CLI ist nicht angemeldet. Erst „Bei GitHub anmelden“.",
+            }
+        return self._github_connected(token)
+
+    def github_cli_login(self) -> dict[str, Any]:
+        gh = github.find_gh()
+        if gh is None:
+            return {"ok": False, "error": "Die GitHub-CLI (gh) ist nicht installiert."}
+        try:
+            github.open_cli_login(gh)
+        except OSError:
+            return {"ok": False, "error": "Die GitHub-CLI konnte nicht gestartet werden."}
+        return {"ok": True}
+
+    def github_set_token(self, token: str) -> dict[str, Any]:
+        token = (token or "").strip()
+        if not github.is_valid_token(token):
+            return {
+                "ok": False,
+                "error": "Das ist kein gültiges GitHub-Token (github_pat_… oder ghp_…).",
+            }
+        return self._github_connected(token)
+
+    def github_disconnect(self) -> dict[str, Any]:
+        github.delete_token()
+        self._store.update_settings({"github": False, "github_login": None})
         return self.state()
 
     # ------------------------------------------------------------ projects
@@ -451,11 +513,23 @@ class Api:
                     "error": "Der gespeicherte Schlüssel ist nicht mehr lesbar. "
                     "Bitte in den Einstellungen neu hinterlegen.",
                 }
+        gh_token = None
+        if kind != "demo" and settings.get("github"):
+            gh_token = github.get_token()
+            if gh_token is None:
+                return {
+                    "ok": False,
+                    "error": "Das GitHub-Token ist nicht mehr lesbar. "
+                    "Bitte GitHub in den Einstellungen neu verbinden.",
+                }
         env = wsl.session_env(
             dict(os.environ),
             key,
             settings.get("model"),
             settings.get("budget"),
+            autonomous=kind != "demo" and bool(settings.get("autonomous")),
+            github_token=gh_token,
+            allowed_domains=settings.get("allowed_domains") or "",
         )
         argv = wsl.saca_argv(distro, wsl_cwd, extra)
         session = PtySession(
