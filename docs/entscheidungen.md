@@ -66,6 +66,15 @@ Erster Test mit echtem Key (Testprojekt angelegt, Bericht der Agent-Sitzung in `
 Entscheidung (Nutzer, 14.12.2026): Ziel ist ein Arbeiten ohne ständige Rückfragen, mit Tests, Doku und GitHub-Push durch den Agenten. Umsetzung als zwei Schalter, beide Standard aus: Modus „Autonom“ (Projektauftrag 3.3a) und GitHub-Zugang (3.3b). `bypassPermissions` bleibt ausgeschlossen, die Sandbox bleibt die Grenze. Push mit Geländern: kein Force-Push, kein Löschen von Remote-Branches, kein direkter Push auf `main`/`master`.
 
 Laut SDK-Doku nicht gesichert und im nächsten Realtest zu prüfen:
-- Ob das Python-SDK `sandbox.credentials` und `sandbox.filesystem` durchreicht (fehlen im `SandboxSettings`-Typ). Realtest Punkt 5 (`env` zeigt den Key nicht) ist deshalb Pflicht.
+- ~~Ob das Python-SDK `sandbox.credentials` und `sandbox.filesystem` durchreicht~~: geprüft am Code von `claude-agent-sdk` 0.2.193, der ganze `sandbox`-Block (auch `credentials`, `network`, `filesystem`) landet in `--settings`. Offen bleibt, ob die CLI ihn durchsetzt: Realtest Punkt 5 und 27 (`env` zeigt den Key nicht) sind Pflicht.
 - Wie eine Netzanfrage an eine nicht erlaubte Domain im Modus `default` behandelt wird (Weg über `can_use_tool` ist nicht dokumentiert).
 - Ob ein in einem Befehl gestarteter Server in späteren Befehlen erreichbar ist.
+
+## Umsetzung Meilensteine 6–8 (14.12.2026)
+- Sitzungsfreigabe bei Bash nach Befehlsanfang: erstes Wort, bei `git`, `npm`, `pip`, `uv`, `cargo`, `go`, `docker`, `make`, `gh` u. a. die ersten zwei Wörter, bei `python -m X` drei. Wrapper (`bash -c`, `sh`, `eval`, `exec`, `env`, `sudo`, `xargs`, `nohup`, `timeout`) und Befehlsersetzung werden nie gemerkt, weil sie beliebige Befehle verstecken können.
+- Eigene Umsetzung statt SDK-`updated_permissions` mit `destination="session"`: dessen Verhalten innerhalb eines Laufs ist nicht dokumentiert.
+- „Autonom“ erlaubt in `can_use_tool` alles im Projektordner außer `WebFetch` (läuft außerhalb der Sandbox, Datenabfluss möglich; Freigabe pro Host merkbar). Zusätzlich `autoAllowBashIfSandboxed: true`.
+- `/autonom` startet den SDK-Client neu (mit `resume`), weil Sandbox-Optionen nur beim Verbinden gelten.
+- GitHub-Token als `GH_TOKEN`, git-Anmeldung über `GIT_CONFIG_COUNT`/`credential.https://github.com.helper`, der das Token aus der Umgebung liest. So entsteht keine Datei mit dem Token. `GIT_TERMINAL_PROMPT=0`, damit git nie interaktiv fragt.
+- Push-Geländer prüfen den aktuellen Branch des Projektordners (`git rev-parse`), wenn kein Ziel angegeben ist. Ist er nicht ermittelbar, wird abgelehnt (fail closed). Wechselt der Agent im selben Befehl den Ordner, kann die Prüfung danebenliegen: daher der Hinweis auf Branch-Schutz bei GitHub.
+- Launcher: GitHub-Verbindung über `gh auth token` der Windows-CLI oder ein eingegebenes Token, Prüfung über `GET https://api.github.com/user`. `git` ist jetzt Pflichtpaket der Einrichtung (ohne git kann der Agent nicht committen), `python3-tk` und `gh` optional.

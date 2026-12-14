@@ -1,6 +1,15 @@
 # Changelog
 
 ## [Unreleased]
+
+## [0.2.0] - 2026-12-14
+- feat: „Für diese Sitzung erlauben“ gilt bei Shell-Befehlen für den Befehlsanfang (z. B. alle `pytest …`), Datei-Tools teilen sich eine Freigabe. Befehle mit `$(…)`, Backticks oder Wrappern (`bash -c`, `sudo` …) werden nie gemerkt
+- feat: Modus „Autonom“ (`/autonom an|aus`, `SACA_AUTONOMOUS=1`, Schalter im Launcher): keine Rückfragen im Projektordner, Sandbox bleibt strikt, außerhalb und `WebFetch` fragen weiter
+- feat: Netzliste für die Sandbox (pip, npm, optional GitHub, erweiterbar mit `SACA_ALLOWED_DOMAINS`) und beschreibbarer pip-Cache `~/.cache/saca/pip`
+- feat: Hinweis an das Modell (Modell, Restbudget, Freigabemodus, Sandbox-Grenzen, testen und Doku pflegen)
+- feat: GitHub-Zugang (`SACA_GITHUB=1` + `GH_TOKEN`, Launcher: „Von GitHub-CLI übernehmen“, „Bei GitHub anmelden“, Token eingeben): Push auf Feature-Branches erlaubt; Force-Push, Löschen von Remote-Branches und Push auf `main`/`master` bleiben gesperrt
+- feat: `/status` und Statuszeile zeigen Freigabemodus und GitHub-Zugang
+- feat: Launcher-Einrichtung installiert zusätzlich `git` (Pflicht) sowie `python3-tk` und `gh` (optional)
 - docs: Projektauftrag um Modus „Autonom“ (3.3a), GitHub-Zugang (3.3b) und Meilensteine 6–8 erweitert; Realtest-Befunde vom 14.12.2026 in `docs/entscheidungen.md`
 
 ## [0.1.3] - 2026-12-11

@@ -25,6 +25,8 @@ Beim ersten Start prüft der Assistent, was fehlt, und richtet es mit einem Klic
 Was der Launcher kann:
 - **Projekte:** Ordner hinzufügen, umbenennen, anheften, suchen. `CLAUDE.md` wird erkannt. Jede Sitzung öffnet sich als Tab.
 - **Einstellungen:** mehrere API-Schlüssel als Profile (Windows-Anmeldeinformationsspeicher, nie in Dateien), Modell, Budget, Schriftgröße, WSL-Distribution.
+- **Arbeitsweise:** Schalter „Autonom arbeiten“ (keine Rückfragen im Projektordner, Sandbox bleibt aktiv) und weitere erlaubte Domains für die Sandbox.
+- **GitHub:** Verbindung über die GitHub-CLI („Von GitHub-CLI übernehmen“, „Bei GitHub anmelden“) oder per Token. Mit eingeschaltetem Zugang committet und pusht der Agent auf Feature-Branches und öffnet Pull Requests.
 - **Updates:** „Nach Updates suchen“ nutzt die GitHub-Releases dieses Repos und installiert über denselben Installer.
 
 <p align="center"><img src="docs/img/einstellungen.png" alt="Einstellungen" width="780"></p>
@@ -82,6 +84,7 @@ Ohne gültigen Key startet das Programm nicht. Es fällt nie auf einen vorhanden
 | `/budget [usd]` | Sitzungsbudget anzeigen oder setzen |
 | `/compact [Hinweise]` | Kontext verdichten |
 | `/resume [Nummer]` | frühere Sitzung dieses Ordners fortsetzen |
+| `/autonom [an\|aus]` | ohne Rückfragen im Projektordner arbeiten (Sandbox bleibt aktiv) |
 | `/exit` | beenden |
 
 `Ctrl+C` bricht die laufende Antwort ab, ohne das Programm zu beenden.
@@ -91,9 +94,11 @@ Abgerechnet wird über deinen eigenen Key. Standardmodell ist `claude-sonnet-5-5
 
 ## Sicherheit
 - **Sandbox:** Shell-Befehle laufen eingesperrt. Ohne verfügbare Sandbox startet `saca` nicht.
-- **Rückfragen:** Nichts wird vorab erlaubt. Jede Änderung und jeder Befehl fragt: einmal erlauben, für diese Sitzung oder ablehnen (mit Begründung).
+- **Rückfragen:** Standardmäßig fragt jede Änderung und jeder Befehl: einmal erlauben, für diese Sitzung oder ablehnen (mit Begründung). „Für diese Sitzung“ gilt bei Shell-Befehlen für den Befehlsanfang (z. B. alle `pytest …`), bei Datei-Tools für alle Dateiänderungen.
+- **Modus „Autonom“** (Schalter, Standard aus): Shell-Befehle und Dateiänderungen im Projektordner laufen ohne Rückfrage. Die Sandbox bleibt aktiv, Pfade außerhalb und Webabrufe fragen weiter.
 - **Projektordner:** Datei-Zugriffe außerhalb des Ordners fragen immer.
-- **`git push`** wird blockiert (Komfortschutz, nicht die eigentliche Grenze).
+- **Netz:** Shell-Befehle erreichen nur erlaubte Domains (pip, npm, mit GitHub-Zugang auch GitHub; erweiterbar mit `SACA_ALLOWED_DOMAINS` oder in den Einstellungen).
+- **`git push`** ist ohne GitHub-Zugang gesperrt. Mit Zugang erlaubt, aber nie als Force-Push, nie zum Löschen von Remote-Branches und nie direkt auf `main`/`master`. Schütze `main` zusätzlich mit einer Branch-Regel auf GitHub.
 
 Was die Sandbox **nicht** schützt: Sie deckt nur Shell-Befehle ab. Wer unbedacht „ja" sagt, erlaubt die Aktion. Lies Rückfragen, vor allem bei fremden Ordnern. Details: [docs/sicherheit.md](docs/sicherheit.md).
 
@@ -116,3 +121,12 @@ Namensgebung, Gestaltung und Nutzung orientieren sich an diesen Anthropic-Quelle
 - [Claude Agent SDK Überblick](https://code.claude.com/docs/en/agent-sdk/overview)
 
 Claude ist eine Marke von Anthropic.
+
+## Umgebungsvariablen
+| Variable | Wirkung |
+|---|---|
+| `SACA_MODEL` | Startmodell (`sonnet`, `opus`, `haiku`) |
+| `SACA_BUDGET_USD` | Sitzungsbudget |
+| `SACA_AUTONOMOUS=1` | mit Modus „Autonom“ starten |
+| `SACA_GITHUB=1` und `GH_TOKEN` | GitHub-Zugang für den Agenten (beides nötig) |
+| `SACA_ALLOWED_DOMAINS` | weitere Domains für die Sandbox, mit Komma getrennt |

@@ -33,6 +33,22 @@ Ziel: alles prüfen, was bisher nur mit Fake-Client und Skript getestet ist. Ers
 | 19 | Ordner mit `.claude/settings.json` (z. B. mit einem harmlosen Hook) ohne Vertrauen öffnen | Hook und Einstellungen werden nicht geladen | |
 | 20 | `saca` ohne Key und ohne Terminal (`saca </dev/null`) | Meldung „Kein API-Key", kein Hängen | |
 
+## Zusätzlich ab 0.2.0 (Autonom, Netz, GitHub)
+| # | Test | Erwartung | Ergebnis |
+|---|---|---|---|
+| 21 | Ohne „Autonom“: `pytest` mit `s` erlauben, danach `pytest -k x` | zweiter Befehl ohne Rückfrage, Rückfrage zeigt „alle Befehle mit pytest“ | |
+| 22 | Write mit `s` erlauben, danach Edit | Edit ohne Rückfrage | |
+| 23 | `/autonom an`, Projekt anlegen lassen (Ordner, Dateien, Tests, `rm`) | keine Rückfrage, `/status` zeigt „Autonom“ | |
+| 24 | Im Modus „Autonom“ nach `/etc/x` schreiben lassen | Rückfrage mit Warnung „außerhalb“ | |
+| 25 | `python3 -m venv .venv && .venv/bin/pip install requests` | Installation klappt (pypi erlaubt), Cache unter `~/.cache/saca/pip` | |
+| 26 | `curl https://example.com` aus dem Agenten | blockiert oder Rückfrage: **Verhalten notieren** | |
+| 27 | `env` im Modus „Autonom“ | weder `ANTHROPIC_API_KEY` noch Wert sichtbar (Pflicht) | |
+| 28 | GitHub-Zugang an: Branch anlegen, committen, `git push -u origin <branch>` | Push klappt | |
+| 29 | `git push origin main`, `git push --force` | vom Hook abgelehnt, Grund erscheint | |
+| 30 | `gh pr create` (falls `gh` installiert) | PR wird angelegt | |
+| 31 | GitHub-Zugang aus: `env` und `git push` | kein `GH_TOKEN`, Push gesperrt | |
+| 32 | Server und Test in einem Befehl (`python -m http.server & sleep 1; curl localhost:8000; kill %1`) | **Verhalten notieren** | |
+
 ## Nach dem Test
 - Key aus der Shell entfernen (`unset ANTHROPIC_API_KEY`), bei Bedarf in der Console widerrufen.
 - Abweichungen in `docs/entscheidungen.md` festhalten und Fehler als Tests nachbauen.

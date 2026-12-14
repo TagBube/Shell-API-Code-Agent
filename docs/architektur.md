@@ -38,7 +38,7 @@ Alles SDK-Spezifische liegt in `agent.py`. Der Rest kennt nur die eigenen Events
 4. Der Key wird nie geloggt, nie in Fehlertexten gezeigt und ist für Sandbox-Befehle versteckt.
 
 ## SDK-Konfiguration
-`system_prompt` Preset `claude_code`, `setting_sources=["project"]` nur nach Vertrauen (sonst `[]`), `include_partial_messages=True`, `permission_mode="default"` (`bypassPermissions` gibt es nicht), `allowed_tools=[]`, `can_use_tool` und `PreToolUse`-Hook, Sandbox strikt, `max_budget_usd` mit Restbudget, `resume` für `/resume` und Budgetwechsel. Details und Begründungen: `sicherheit.md`, `entscheidungen.md`.
+`system_prompt` Preset `claude_code` mit `append` (kurzer Hinweis: Modell, Restbudget, Freigabemodus, Sandbox-Grenzen, Netzliste, GitHub, „nach Änderungen testen, Doku pflegen“), `setting_sources=["project"]` nur nach Vertrauen (sonst `[]`), `include_partial_messages=True`, `permission_mode="default"` (`bypassPermissions` gibt es nicht), `allowed_tools=[]`, `can_use_tool` und `PreToolUse`-Hook, Sandbox strikt (`autoAllowBashIfSandboxed` nur im Modus „Autonom“, `network.allowedDomains`, `filesystem.allowWrite` für den pip-Cache), `max_budget_usd` mit Restbudget, `resume` für `/resume` und Budgetwechsel. Details und Begründungen: `sicherheit.md`, `entscheidungen.md`.
 
 ## Kosten
 Das Budget zählt über den ganzen Programmlauf (auch über `/clear`). `total_cost_usd` ist je SDK-Client kumuliert: immer den letzten Wert nehmen. Beim Neustart des Clients wird das Bisherige als Segment übernommen. Alles sind Schätzungen, die harte Grenze ist das Workspace-Limit in der Console.
