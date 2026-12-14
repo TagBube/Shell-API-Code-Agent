@@ -80,6 +80,31 @@ def github_token(environ: Mapping[str, str] | None = None) -> str | None:
     return token or None
 
 
+def git_identity(environ: Mapping[str, str] | None = None) -> tuple[str, str] | None:
+    """Commit identity from the launcher (SACA_GIT_NAME/SACA_GIT_EMAIL), if both are set."""
+    env = os.environ if environ is None else environ
+    name = (env.get("SACA_GIT_NAME") or "").strip()
+    email = (env.get("SACA_GIT_EMAIL") or "").strip()
+    return (name, email) if name and email else None
+
+
+def has_git_identity(run=None) -> bool:
+    """True if git already has a user.email (global or system config)."""
+    import subprocess
+
+    try:
+        out = (run or subprocess.run)(
+            ["git", "config", "--get", "user.email"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return out.returncode == 0 and bool(out.stdout.strip())
+
+
 def allowed_domains(environ: Mapping[str, str] | None = None, *, github: bool = False) -> list[str]:
     """Defaults plus SACA_ALLOWED_DOMAINS (comma separated, invalid entries ignored)."""
     env = os.environ if environ is None else environ

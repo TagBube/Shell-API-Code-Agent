@@ -112,6 +112,17 @@ def open_cli_login(gh: str, popen=subprocess.Popen) -> Any:
 # ---------------------------------------------------------------- token check
 def whoami(token: str, opener=urllib.request.urlopen) -> str:
     """Login name for a token. Raises GithubError (without the token) if it does not work."""
+    return user_info(token, opener)["login"]
+
+
+def noreply_email(login: str, user_id: int | None) -> str:
+    """GitHub's private commit address for an account."""
+    prefix = f"{user_id}+" if user_id else ""
+    return f"{prefix}{login}@users.noreply.github.com"
+
+
+def user_info(token: str, opener=urllib.request.urlopen) -> dict[str, Any]:
+    """{"login", "id"} for a token. Raises GithubError (without the token) on failure."""
     request = urllib.request.Request(
         "https://api.github.com/user",
         headers={
@@ -132,4 +143,5 @@ def whoami(token: str, opener=urllib.request.urlopen) -> str:
     login = data.get("login") if isinstance(data, dict) else None
     if not login:
         raise GithubError("Unerwartete Antwort von GitHub.")
-    return str(login)
+    user_id = data.get("id")
+    return {"login": str(login), "id": user_id if isinstance(user_id, int) else None}

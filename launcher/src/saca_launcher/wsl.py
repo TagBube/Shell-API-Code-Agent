@@ -27,6 +27,8 @@ SESSION_ENV_NAMES = (
     "SACA_ALLOWED_DOMAINS",
     "GH_TOKEN",
     "GITHUB_TOKEN",
+    "SACA_GIT_NAME",
+    "SACA_GIT_EMAIL",
 )
 _IGNORED_DISTROS = ("docker-desktop", "rancher-desktop")
 
@@ -294,6 +296,7 @@ def session_env(
     autonomous: bool = False,
     github_token: str | None = None,
     allowed_domains: str = "",
+    git_identity: tuple[str, str] | None = None,
 ) -> dict[str, str]:
     """Environment for the terminal process. WSLENV forwards the names into the distro, so the
     key and the GitHub token exist only in this process and in the agent inside WSL, never in a
@@ -319,6 +322,9 @@ def session_env(
     if allowed_domains:
         env["SACA_ALLOWED_DOMAINS"] = allowed_domains
         forwarded.append("SACA_ALLOWED_DOMAINS")
+    if git_identity:
+        env["SACA_GIT_NAME"], env["SACA_GIT_EMAIL"] = git_identity
+        forwarded += ["SACA_GIT_NAME", "SACA_GIT_EMAIL"]
     existing = [n for n in env.get("WSLENV", "").split(":") if n and n not in SESSION_ENV_NAMES]
     env["WSLENV"] = ":".join([*existing, *forwarded])
     return env

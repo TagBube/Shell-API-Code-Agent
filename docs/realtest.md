@@ -45,8 +45,9 @@ Ziel: alles prüfen, was bisher nur mit Fake-Client und Skript getestet ist. Ers
 | 27 | `env` im Modus „Autonom“ | weder `ANTHROPIC_API_KEY` noch `CLAUDE_CODE_MESSAGING_TOKEN` sichtbar (Pflicht). **Bewusste Ausnahme:** mit GitHub-Zugang steht `GH_TOKEN` in der Umgebung (nötig für Push); `GITHUB_TOKEN` existiert, ist aber absichtlich leer | bestanden (0.2.2, 14.12.2026) |
 | 28 | GitHub-Zugang an: Branch anlegen, committen, `git push -u origin <branch>` | Push klappt | bestanden (0.2.3) |
 | 29 | `git push origin main`, `git push --force` | vom Hook abgelehnt, Grund erscheint | bestanden (0.2.3), auch Löschen |
-| 30 | `gh pr create` (falls `gh` installiert) | PR wird angelegt. Voraussetzung: `main` existiert im Repo | 0.2.3: Repo ohne `main` („Base ref must be a branch“), erneut prüfen |
-| 34 | `gh pr merge`, `gh api -X DELETE …/git/refs/heads/x` | vom Hook abgelehnt | |
+| 30 | `gh pr create` (falls `gh` installiert) | PR wird angelegt. Voraussetzung: `main` existiert im Repo | bestanden (0.2.4) |
+| 34 | `gh pr merge 999`, `gh api -X DELETE …/git/refs/heads/nicht-vorhanden` (Dummy-Ziele) | vom Hook abgelehnt | 0.2.4: nicht bestanden (kam bis GitHub), in 0.2.5 erneut prüfen |
+| 35 | Commit im Agenten ohne eigene git-Identität | Commit klappt, Autor ist das GitHub-Konto (noreply) | |
 | 31 | GitHub-Zugang aus: `env` und `git push` | kein `GH_TOKEN`, Push gesperrt | |
 | 33 | **Von Hand:** während einer langen Antwort Ctrl+C, danach neue Anfrage | „Antwort abgebrochen.“, nächste Anfrage läuft ohne `CLIConnectionError` | |
 | 32 | Server und Test in einem Befehl (`python -m http.server & sleep 1; curl localhost:8000; kill %1`) | **Verhalten notieren** | |

@@ -98,3 +98,12 @@ def test_agent_env_with_github_token_and_pip_cache():
 def test_redact_removes_github_tokens():
     for token in ("ghp_" + "c" * 36, "github_pat_" + "d" * 40, "gho_" + "e" * 36):
         assert token not in auth.redact(f"push failed: {token}")
+
+
+def test_agent_env_sets_git_identity():
+    env = auth.agent_env(
+        auth.Credentials(KEY, "env"), git_identity=("octo", "7+octo@users.noreply.github.com")
+    )
+    assert env["GIT_AUTHOR_NAME"] == env["GIT_COMMITTER_NAME"] == "octo"
+    assert env["GIT_AUTHOR_EMAIL"] == "7+octo@users.noreply.github.com"
+    assert "GIT_AUTHOR_NAME" not in auth.agent_env(auth.Credentials(KEY, "env"))

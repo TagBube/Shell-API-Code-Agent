@@ -400,13 +400,16 @@ class Api:
     # ------------------------------------------------------------ GitHub (3.3b)
     def _github_connected(self, token: str) -> dict[str, Any]:
         try:
-            login = github.whoami(token)
+            info = github.user_info(token)
+            login = info["login"]
             github.save_token(token)
         except github.GithubError as exc:
             return {"ok": False, "error": str(exc)}
         # gho_ = OAuth token of the GitHub CLI: access to all repositories of the account.
         kind = "cli" if token.startswith("gho_") else "token"
-        self._store.update_settings({"github_login": login, "github_kind": kind})
+        self._store.update_settings(
+            {"github_login": login, "github_kind": kind, "github_id": info.get("id")}
+        )
         return {"ok": True, **self.state()}
 
     def github_status(self) -> dict[str, Any]:
@@ -573,6 +576,12 @@ class Api:
             autonomous=kind != "demo" and bool(settings.get("autonomous")),
             github_token=gh_token,
             allowed_domains=settings.get("allowed_domains") or "",
+            git_identity=(
+                settings["github_login"],
+                github.noreply_email(settings["github_login"], settings.get("github_id")),
+            )
+            if gh_token and settings.get("github_login")
+            else None,
         )
         argv = wsl.saca_argv(distro, wsl_cwd, extra)
         session = PtySession(

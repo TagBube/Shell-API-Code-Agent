@@ -104,3 +104,9 @@ Laut SDK-Doku nicht gesichert und im nächsten Realtest zu prüfen:
 - GUI: `xvfb-run` hängt in der Sandbox, auch direkt gestartetes `Xvfb` ist nicht erreichbar. Ursache: Unix-Sockets sind unter Linux in der Sandbox gesperrt, X11 braucht sie. **Entscheidung:** keine Freigabe (`allowAllUnixSockets` öffnet auch Docker- und SSH-Agent-Sockets, `excludedCommands` für `xvfb-run` wäre ein vollständiger Ausbruch, weil darin beliebiger Python-Code läuft). GUI-Logik ohne Fenster testen, Screenshots macht die Person. Der Hinweis auf `xvfb-run` aus 0.2.1 war falsch und ist entfernt.
 - Lücke gefunden: Die Geländer galten nur für `git push`; mit dem Token ginge dasselbe über `gh api`. Neu: `gh`-Geländer (Merge, Repo löschen, Branches/Branch-Schutz per API).
 - Nr. 33 (Ctrl+C) kann der Agent nicht selbst testen; das muss die Person tun.
+
+## Fünfter Realtest-Bericht (14.12.2026, 0.2.4)
+- Nr. 30 bestanden (`gh pr create`, PR #1 im Test-Repo), nachdem `main` existierte und ein Commit Unterschied machte.
+- Nr. 34 nicht bestanden: `gh pr merge 999` und `gh api` DELETE auf einen nicht vorhandenen Branch kamen bis GitHub durch (dort nur an den Dummy-Zielen gescheitert). Ursache vermutlich Schreibweisen, die der Token-Parser nicht kannte (z. B. Optionen vor dem Unterbefehl, Variablen oder `timeout` davor). Neu: textbasierte Erkennung über die ganze Zeile und jedes Kettenglied; lieber ein Fehlalarm als ein Durchrutschen. Getestet mit 14 Varianten.
+- Keine git-Identität in der Sandbox (`.git/config` gesperrt). Neu: `SACA_GIT_NAME`/`SACA_GIT_EMAIL` vom Launcher (GitHub-Login, noreply-Adresse mit Konto-ID), saca setzt daraus `GIT_AUTHOR_*`/`GIT_COMMITTER_*`, aber nur, wenn `git config user.email` leer ist.
+- Standard-Branch des Test-Repos ist noch der Feature-Branch: Einstellung auf GitHub, nicht Sache von saca.

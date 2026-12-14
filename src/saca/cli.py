@@ -15,7 +15,9 @@ from .config import (
     ConfigError,
     Store,
     allowed_domains,
+    git_identity,
     github_token,
+    has_git_identity,
     pip_cache_dir,
     start_autonomous,
     start_budget,
@@ -134,6 +136,8 @@ def _run(target: str | None, store: Store) -> int:
         github_token=token,
         allowed_domains=allowed_domains(github=token is not None),
         pip_cache=pip_cache_dir(),
+        # GitHub access without an own git identity: commit as the GitHub account (noreply).
+        git_identity=git_identity() if token is not None and not has_git_identity() else None,
     )
     session = Session(backend, credentials, model, CostTracker(start_budget()))
     ctx = CommandContext(

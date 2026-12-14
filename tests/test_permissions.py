@@ -378,3 +378,34 @@ async def test_hook_with_github_blocks_gh_merge(tmp_path):
         {"tool_name": "Bash", "tool_input": {"command": "gh pr merge 1"}}, "t", None
     )
     assert "Mergen" in denied["hookSpecificOutput"]["permissionDecisionReason"]
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "gh -R TagBube/api-github-test pr merge 999 --merge",
+        "gh pr -R o/r merge 999",
+        "GH_PAGER=cat gh pr merge 999",
+        "timeout 30 gh pr merge 999 --squash 2>&1",
+        "echo '== merge'; gh pr merge 999 || echo failed",
+        'bash -c "gh pr merge 1"',
+        "/usr/bin/gh pr merge 1",
+        "gh api --method=DELETE repos/o/r/git/refs/heads/nicht-vorhanden-test",
+        "gh api repos/o/r/git/refs/heads/x -X DELETE",
+        "gh api -X delete /repos/o/r/git/refs/heads/x",
+        "gh api -XDELETE repos/{owner}/{repo}/git/refs/heads/x 2>&1; echo $?",
+        "gh -R o/r api -X 'DELETE' repos/o/r/git/refs/heads/x",
+        "gh api --method PUT repos/o/r/branches/main/protection -F x=1",
+        "gh repo -R o/r delete --yes",
+    ],
+)
+def test_gh_violation_variants_from_realtest(command):
+    from saca.permissions import gh_violation
+
+    assert gh_violation(command) is not None, command
+
+
+def test_gh_pr_body_mentioning_merge_is_allowed():
+    from saca.permissions import gh_violation
+
+    assert gh_violation("gh pr create --title x --body 'ready to merge'") is None

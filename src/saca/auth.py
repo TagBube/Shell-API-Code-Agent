@@ -136,6 +136,7 @@ def agent_env(
     *,
     github_token: str | None = None,
     pip_cache: str | None = None,
+    git_identity: tuple[str, str] | None = None,
 ) -> dict[str, str]:
     """Environment overrides for the agent process: our key, login-changing variables blanked.
     A GitHub token is passed only when GitHub access is on (3.3b), otherwise blanked."""
@@ -151,6 +152,11 @@ def agent_env(
         env["GIT_CONFIG_VALUE_0"] = GIT_CREDENTIAL_HELPER
     if pip_cache:
         env["PIP_CACHE_DIR"] = pip_cache
+    if git_identity:
+        # .git/config is read-only in the sandbox, so the identity comes via the environment.
+        name, email = git_identity
+        env["GIT_AUTHOR_NAME"] = env["GIT_COMMITTER_NAME"] = name
+        env["GIT_AUTHOR_EMAIL"] = env["GIT_COMMITTER_EMAIL"] = email
     return env
 
 

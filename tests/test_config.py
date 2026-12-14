@@ -67,3 +67,22 @@ def test_pip_cache_dir(tmp_path):
     from saca.config import pip_cache_dir
 
     assert pip_cache_dir({"XDG_CACHE_HOME": str(tmp_path)}) == tmp_path / "saca" / "pip"
+
+
+def test_git_identity_and_check():
+    from saca.config import git_identity, has_git_identity
+
+    assert git_identity({"SACA_GIT_NAME": "octo", "SACA_GIT_EMAIL": "a@b"}) == ("octo", "a@b")
+    assert git_identity({"SACA_GIT_NAME": "octo"}) is None
+
+    class Out:
+        def __init__(self, code, out):
+            self.returncode, self.stdout = code, out
+
+    assert has_git_identity(run=lambda *a, **k: Out(0, "me@x\n")) is True
+    assert has_git_identity(run=lambda *a, **k: Out(1, "")) is False
+
+    def missing(*a, **k):
+        raise OSError("no git")
+
+    assert has_git_identity(run=missing) is False

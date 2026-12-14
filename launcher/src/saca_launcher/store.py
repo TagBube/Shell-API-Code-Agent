@@ -29,6 +29,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "github": False,
     "github_login": None,
     "github_kind": None,  # "cli" (all repositories) or "token" (entered by hand)
+    "github_id": None,  # numeric account id, for the noreply commit address
     "allowed_domains": "",  # extra domains for the sandbox, comma separated
 }
 
@@ -90,6 +91,7 @@ class Store:
             "github",
             "github_login",
             "github_kind",
+            "github_id",
             "allowed_domains",
         }
         current = self.settings()

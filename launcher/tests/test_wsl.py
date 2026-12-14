@@ -235,3 +235,18 @@ def test_missing_optional_tools_do_not_block_setup(tmp_path, monkeypatch):
 def test_env_script_reports_optional_tools():
     assert "tools_missing=" in wsl.ENV_SCRIPT and "command -v gh" in wsl.ENV_SCRIPT
     assert "curl" in wsl.PACKAGES_SCRIPT and "install -y python3-tk curl" in wsl.PACKAGES_SCRIPT
+
+
+def test_session_env_forwards_git_identity():
+    env = wsl.session_env(
+        {}, None, None, None, git_identity=("octo", "7+octo@users.noreply.github.com")
+    )
+    assert env["SACA_GIT_NAME"] == "octo"
+    assert "SACA_GIT_EMAIL" in env["WSLENV"].split(":")
+
+
+def test_noreply_email():
+    from saca_launcher import github
+
+    assert github.noreply_email("octo", 7) == "7+octo@users.noreply.github.com"
+    assert github.noreply_email("octo", None) == "octo@users.noreply.github.com"

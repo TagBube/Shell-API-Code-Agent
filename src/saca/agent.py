@@ -255,8 +255,10 @@ class SdkBackend:
         github_token: str | None = None,
         allowed_domains: list[str] | None = None,
         pip_cache: Path | None = None,
+        git_identity: tuple[str, str] | None = None,
     ) -> None:
         self.autonomous = autonomous
+        self._git_identity = git_identity
         self._github_token = github_token
         self._allowed_domains = list(allowed_domains or [])
         self._pip_cache = pip_cache
@@ -313,6 +315,7 @@ class SdkBackend:
                 self._credentials,
                 github_token=self._github_token,
                 pip_cache=str(self._pip_cache) if self._pip_cache else None,
+                git_identity=self._git_identity,
             ),
             max_budget_usd=self._max_budget,
             resume=self._resume,

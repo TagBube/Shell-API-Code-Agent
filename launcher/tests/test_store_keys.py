@@ -205,7 +205,7 @@ def test_cli_login_takes_over_after_the_window_closes(tmp_path, monkeypatch):
     monkeypatch.setattr(github, "find_gh", lambda: "gh")
     monkeypatch.setattr(github, "token_from_cli", token_from_cli)
     monkeypatch.setattr(github, "open_cli_login", lambda gh: Proc())
-    monkeypatch.setattr(github, "whoami", lambda t: "octo")
+    monkeypatch.setattr(github, "user_info", lambda t: {"login": "octo", "id": 7})
     monkeypatch.setattr(github, "save_token", lambda t: None)
     monkeypatch.setattr(github, "get_token", lambda: token)
     api = api_mod.Api(Store(tmp_path / "cfg"))
@@ -228,7 +228,7 @@ def test_cli_login_when_already_logged_in_connects_directly(tmp_path, monkeypatc
 
     monkeypatch.setattr(github, "find_gh", lambda: "gh")
     monkeypatch.setattr(github, "token_from_cli", lambda gh: "gho_" + "n" * 36)
-    monkeypatch.setattr(github, "whoami", lambda t: "octo")
+    monkeypatch.setattr(github, "user_info", lambda t: {"login": "octo", "id": 7})
     monkeypatch.setattr(github, "save_token", lambda t: None)
     monkeypatch.setattr(github, "get_token", lambda: None)
     api = api_mod.Api(Store(tmp_path / "cfg"))
@@ -240,7 +240,7 @@ def test_github_kind_marks_cli_tokens(tmp_path, monkeypatch):
     from saca_launcher import api as api_mod
     from saca_launcher import github
 
-    monkeypatch.setattr(github, "whoami", lambda t: "octo")
+    monkeypatch.setattr(github, "user_info", lambda t: {"login": "octo", "id": 7})
     monkeypatch.setattr(github, "save_token", lambda t: None)
     api = api_mod.Api(Store(tmp_path / "cfg"))
     assert api.github_set_token("gho_" + "a" * 36)["settings"]["github_kind"] == "cli"

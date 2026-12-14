@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.2.5] - 2026-12-14
+- fix: `gh`-Geländer griffen im Realtest nicht (`gh pr merge`, Branch löschen per `gh api` kamen bis GitHub durch). Die Erkennung prüft jetzt den Befehlstext statt einzelner Tokens und erkennt auch `gh -R o/r pr merge`, `GH_PAGER=cat gh …`, `timeout 30 gh …`, `bash -c "gh …"` und `-X delete`
+- feat: Mit GitHub-Zugang und ohne eigene git-Identität in WSL committet der Agent als GitHub-Konto (Login und `…@users.noreply.github.com`), weil `.git/config` in der Sandbox schreibgeschützt ist
+
 ## [0.2.4] - 2026-12-14
 - fix: Hinweis auf `xvfb-run` entfernt: In der Sandbox hängt jedes X-Display, auch ein virtuelles, weil Unix-Sockets gesperrt sind. Das Modell testet GUI-Logik ohne Fenster; `xvfb` wird nicht mehr installiert
 - feat: GitHub-Geländer auch für die GitHub-CLI: `gh pr merge`, `gh repo delete`, Branches über `gh api` ändern/löschen, `main`/`master` per API anlegen und Branch-Schutz ändern sind gesperrt

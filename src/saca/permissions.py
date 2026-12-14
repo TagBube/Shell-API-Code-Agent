@@ -236,67 +236,46 @@ def push_violation(command: str, current_branch: str | None) -> str | None:
     return None
 
 
-_GH_METHOD_FLAGS = {"-X", "--method"}
-_GH_API_OPTS_WITH_ARG = {
-    "-X", "--method", "-f", "-F", "--field", "--raw-field", "--input", "-H", "--header",
-    "-q", "--jq", "-t", "--template", "--hostname", "--cache", "-p", "--preview",
-}  # fmt: skip
-
-
-def _gh_api_endpoint(tokens: list[str]) -> str:
-    """First positional argument after `gh api` (skips options and their values)."""
-    i = tokens.index("api") + 1 if "api" in tokens else len(tokens)
-    while i < len(tokens):
-        tok = tokens[i]
-        if tok in _GH_API_OPTS_WITH_ARG:
-            i += 2
-        elif tok.startswith("-"):
-            i += 1
-        else:
-            return tok
-    return ""
-
-
+# GitHub CLI guard rails. Deliberately text based (not token based): realtest 14.12.2026 showed
+# that forms like `gh -R o/r pr merge`, `GH_PAGER=cat gh ...` or `timeout 30 gh ...` slipped
+# through a token parser. Matching the text also catches `bash -c "gh pr merge"`; a false alarm
+# (e.g. the words inside an echo) is the safe side.
+_GH_RE = re.compile(r"(?:^|[\s/'\"(=])gh\s")
+_GH_PR_MERGE_RE = re.compile(r"\bpr\s+(?:(?:-R|--repo)[\s=]\S+\s+)?merge\b")
+_GH_REPO_DELETE_RE = re.compile(r"\brepo\s+(?:(?:-R|--repo)[\s=]\S+\s+)?delete\b")
+_GH_API_RE = re.compile(r"\bapi\b")
+_GH_WRITE_METHOD_RE = re.compile(
+    r"(?:-X\s*|--method[=\s]+)['\"]?(DELETE|PATCH|PUT|POST)\b", re.IGNORECASE
+)
+_GH_FIELD_RE = re.compile(r"(?:^|\s)(?:-f|-F|--field|--raw-field|--input)(?:[\s=]|$)")
 _PROTECTED_REF_RE = re.compile(r"refs/heads/(main|master)\b")
 
 
 def gh_violation(command: str) -> str | None:
-    """GitHub CLI calls that would get around the push guard rails (3.3b): deleting or moving
-    branches and changing branch protection through the API, deleting repositories, merging
-    pull requests. Best effort, like the push guard."""
-    for segment in _SPLIT_RE.split(command):
-        try:
-            tokens = shlex.split(segment)
-        except ValueError:
+    """GitHub CLI calls that would get around the push guard rails (3.3b): merging pull
+    requests, deleting repositories, deleting or moving branches and changing branch protection
+    through the API. Best effort, like the push guard."""
+    for segment in [command, *_SPLIT_RE.split(command)]:
+        text = " " + segment.strip()
+        if not _GH_RE.search(text):
             continue
-        if not tokens or Path(tokens[0]).name != "gh":
-            continue
-        words = [t for t in tokens[1:] if not t.startswith("-")]
-        if words[:2] == ["repo", "delete"]:
-            return "Löschen eines Repositories"
-        if words[:2] == ["pr", "merge"]:
+        after = text[_GH_RE.search(text).end() :]
+        if _GH_PR_MERGE_RE.search(after):
             return "Mergen von Pull Requests (das entscheidet der Mensch)"
-        if words[:1] != ["api"]:
+        if _GH_REPO_DELETE_RE.search(after):
+            return "Löschen eines Repositories"
+        if not _GH_API_RE.search(after):
             continue
-        method = ""
-        fields = False
-        for i, tok in enumerate(tokens):
-            if tok in _GH_METHOD_FLAGS and i + 1 < len(tokens):
-                method = tokens[i + 1].upper()
-            elif tok.startswith("--method="):
-                method = tok.split("=", 1)[1].upper()
-            elif tok.startswith("-X") and len(tok) > 2:
-                method = tok[2:].upper()
-            elif tok in ("-f", "-F", "--field", "--raw-field", "--input"):
-                fields = True
-        method = method or ("POST" if fields else "GET")
-        endpoint = _gh_api_endpoint(tokens)
-        if "/protection" in endpoint and method != "GET":
+        found = _GH_WRITE_METHOD_RE.search(after)
+        method = found.group(1).upper() if found else ""
+        if not method and _GH_FIELD_RE.search(after):
+            method = "POST"
+        if "/protection" in after and method:
             return "Ändern des Branch-Schutzes"
-        if "/git/refs" in endpoint:
+        if "git/refs" in after:
             if method in ("DELETE", "PATCH"):
                 return "Ändern oder Löschen von Branches über die API"
-            if method == "POST" and _PROTECTED_REF_RE.search(segment):
+            if method in ("POST", "PUT") and _PROTECTED_REF_RE.search(after):
                 return "Anlegen von main/master über die API"
     return None
 
