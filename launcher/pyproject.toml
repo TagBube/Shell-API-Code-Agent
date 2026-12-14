@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "saca-launcher"
-version = "0.2.5"
+version = "0.3.0"
 description = "Windows-Launcher für saca: Einrichtung, Projekte, Einstellungen und Terminal in einem Fenster (inoffiziell)."
 requires-python = ">=3.10"
 license = { text = "MIT" }
