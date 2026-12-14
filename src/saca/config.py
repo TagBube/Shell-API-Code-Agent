@@ -8,6 +8,8 @@ import re
 from collections.abc import Mapping
 from pathlib import Path
 
+from .i18n import tr
+
 DEFAULT_MODEL = "claude-sonnet-5-5"
 MODELS = ("claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5")
 DEFAULT_BUDGET_USD = 2.0
@@ -164,10 +166,17 @@ class Store:
 
     def add_project(self, name: str, path: str | Path) -> str:
         if not _NAME_RE.match(name) or name.lower() in RESERVED_NAMES:
-            raise ConfigError(f"Ungültiger oder reservierter Projektname: {name!r}")
+            raise ConfigError(
+                tr(
+                    f"Invalid or reserved project name: {name!r}",
+                    f"Ungültiger oder reservierter Projektname: {name!r}",
+                )
+            )
         folder = Path(path).expanduser().resolve()
         if not folder.is_dir():
-            raise ConfigError(f"Ordner existiert nicht: {folder}")
+            raise ConfigError(
+                tr(f"Folder does not exist: {folder}", f"Ordner existiert nicht: {folder}")
+            )
         data = self.projects()
         data[name] = str(folder)
         _write(self._projects_file, data)

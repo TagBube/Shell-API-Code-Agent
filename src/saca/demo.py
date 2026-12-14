@@ -14,6 +14,7 @@ from typing import Any
 from .agent import Event, Notice, SessionInfo, SessionStart, TextDelta, ToolCall, TurnEnd
 from .auth import Credentials
 from .costs import ModelUsageRow
+from .i18n import tr
 
 DEMO_CREDENTIALS = Credentials("sk-ant-demo-" + "x" * 30, "demo")
 COST_PER_TURN = 0.45  # large on purpose, so the budget bar and warnings show up quickly
@@ -28,9 +29,15 @@ EDIT_INPUT = {
 def demo_sessions(folder) -> list[SessionInfo]:
     now = int(time.time() * 1000)
     return [
-        SessionInfo("demo-3", "Funktion greet erweitern", now - 20 * 60_000),
-        SessionInfo("demo-2", "Tests für costs.py schreiben", now - 5 * 3_600_000),
-        SessionInfo("demo-1", "README überarbeiten", now - 3 * 86_400_000),
+        SessionInfo(
+            "demo-3", tr("Extend function greet", "Funktion greet erweitern"), now - 20 * 60_000
+        ),
+        SessionInfo(
+            "demo-2",
+            tr("Write tests for costs.py", "Tests für costs.py schreiben"),
+            now - 5 * 3_600_000,
+        ),
+        SessionInfo("demo-1", tr("Revise the README", "README überarbeiten"), now - 3 * 86_400_000),
     ]
 
 
@@ -79,24 +86,43 @@ class DemoBackend:
         lowered = prompt.lower()
 
         if lowered.startswith("/compact"):
-            async for e in self._say("Ich fasse den bisherigen Verlauf zusammen."):
+            async for e in self._say(
+                tr(
+                    "I am summarising the conversation so far.",
+                    "Ich fasse den bisherigen Verlauf zusammen.",
+                )
+            ):
                 yield e
-            yield Notice("Kontext wurde verdichtet.")
+            yield Notice(tr("Context condensed.", "Kontext wurde verdichtet."))
             self._cumulative += 0.02
             yield TurnEnd(self._cumulative, False, "success", "demo-session")
             return
 
-        if "frage" in lowered:
-            async for e in self._say("Ich habe eine Rückfrage, bevor ich anfange."):
+        if "frage" in lowered or "question" in lowered:
+            async for e in self._say(
+                tr(
+                    "I have a question before I start.",
+                    "Ich habe eine Rückfrage, bevor ich anfange.",
+                )
+            ):
                 yield e
+            ask = tr("How should I proceed?", "Wie soll ich vorgehen?")
             questions = [
                 {
-                    "header": "Ansatz",
-                    "question": "Wie soll ich vorgehen?",
+                    "header": tr("Approach", "Ansatz"),
+                    "question": ask,
                     "multiSelect": False,
                     "options": [
-                        {"label": "Klein anfangen", "description": "nur eine Funktion anpassen"},
-                        {"label": "Komplett umbauen", "description": "mehr Aufwand, sauberer"},
+                        {
+                            "label": tr("Start small", "Klein anfangen"),
+                            "description": tr(
+                                "adjust just one function", "nur eine Funktion anpassen"
+                            ),
+                        },
+                        {
+                            "label": tr("Rebuild completely", "Komplett umbauen"),
+                            "description": tr("more effort, cleaner", "mehr Aufwand, sauberer"),
+                        },
                     ],
                 }
             ]
@@ -104,35 +130,59 @@ class DemoBackend:
                 "AskUserQuestion", {"questions": questions}, None
             )
             answer = getattr(result, "updated_input", None) or {}
-            picked = (answer.get("answers") or {}).get("Wie soll ich vorgehen?", "—")
-            async for e in self._say(f"Verstanden: {picked}. So machen wir es."):
+            picked = (answer.get("answers") or {}).get(ask, "—")
+            async for e in self._say(
+                tr(
+                    f"Understood: {picked}. Let us do it that way.",
+                    f"Verstanden: {picked}. So machen wir es.",
+                )
+            ):
                 yield e
-        elif "außerhalb" in lowered or "ausserhalb" in lowered:
-            async for e in self._say("Ich schaue kurz in eine Systemdatei."):
+        elif "außerhalb" in lowered or "ausserhalb" in lowered or "outside" in lowered:
+            async for e in self._say(
+                tr(
+                    "I will take a quick look at a system file.",
+                    "Ich schaue kurz in eine Systemdatei.",
+                )
+            ):
                 yield e
             yield ToolCall("demo-Read", "Read", "/etc/hosts")
             allowed = await self._allowed("Read", {"file_path": "/etc/hosts"})
-            msg = "Gelesen." if allowed else "Okay, das lasse ich aus."
+            msg = (
+                tr("Read.", "Gelesen.")
+                if allowed
+                else tr("Okay, I will skip that.", "Okay, das lasse ich aus.")
+            )
             async for e in self._say(msg):
                 yield e
         elif "push" in lowered:
-            async for e in self._say("Ich versuche, die Änderungen zu pushen."):
+            async for e in self._say(
+                tr("I will try to push the changes.", "Ich versuche, die Änderungen zu pushen.")
+            ):
                 yield e
             yield ToolCall("demo-push", "Bash", "git push origin main")
             verdict = await self._permissions.pre_tool_use(
                 {"tool_name": "Bash", "tool_input": {"command": "git push origin main"}}, "t", None
             )
             reason = verdict["hookSpecificOutput"]["permissionDecisionReason"]
-            async for e in self._say(f"Blockiert: {reason}"):
+            async for e in self._say(tr(f"Blocked: {reason}", f"Blockiert: {reason}")):
                 yield e
         else:
             async for e in self._say(
-                "Ich sehe mir zuerst die README an und passe dann die Funktion an."
+                tr(
+                    "I will look at the README first and then adjust the function.",
+                    "Ich sehe mir zuerst die README an und passe dann die Funktion an.",
+                )
             ):
                 yield e
             yield ToolCall("demo-Read", "Read", "README.md")
             _ = await self._allowed("Read", {"file_path": "README.md"})
-            async for e in self._say("\nDie Funktion `greet` braucht einen Namen."):
+            async for e in self._say(
+                tr(
+                    "\nThe function `greet` needs a name.",
+                    "\nDie Funktion `greet` braucht einen Namen.",
+                )
+            ):
                 yield e
             yield ToolCall("demo-Edit", "Edit", "src/app.py")
             allowed = await self._allowed("Edit", EDIT_INPUT)
@@ -140,12 +190,15 @@ class DemoBackend:
                 yield ToolCall("demo-Bash", "Bash", "pytest -q")
                 allowed = await self._allowed("Bash", {"command": "pytest -q"})
                 text = (
-                    "\nTests laufen durch. Fertig."
+                    tr("\nTests pass. Done.", "\nTests laufen durch. Fertig.")
                     if allowed
-                    else "\nIch habe die Tests nicht ausgeführt."
+                    else tr("\nI did not run the tests.", "\nIch habe die Tests nicht ausgeführt.")
                 )
             else:
-                text = "\nOkay, ich lasse die Datei unverändert."
+                text = tr(
+                    "\nOkay, I will leave the file unchanged.",
+                    "\nOkay, ich lasse die Datei unverändert.",
+                )
             async for e in self._say(text):
                 yield e
 

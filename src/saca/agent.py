@@ -14,6 +14,7 @@ from typing import Any, Protocol
 
 from .auth import AuthError, Credentials, agent_env, check_key_source, redact
 from .costs import CostTracker, ModelUsageRow, format_usd, usage_rows_from_sdk
+from .i18n import tr
 
 
 def sandbox_settings(
@@ -60,46 +61,47 @@ def agent_hint(
 ) -> str:
     """Short context for the model (appended to the system prompt): where it runs and what the
     sandbox allows, so it does not have to find out by failing."""
-    budget = f"ca. {remaining_usd:.2f} USD" if remaining_usd is not None else "unbekannt"
+    budget = f"about {remaining_usd:.2f} USD" if remaining_usd is not None else "unknown"
     lines = [
-        "Umgebung: saca, eine Terminal-Oberfläche für das Claude Agent SDK.",
-        f"Modell beim Sitzungsstart: {model}. Verbleibendes Sitzungsbudget: {budget}. "
-        "Arbeite sparsam, große Aufgaben in Schritten.",
-        "Freigaben: "
+        "Environment: saca, a terminal interface for the Claude Agent SDK.",
+        f"Model at session start: {model}. Remaining session budget: {budget}. "
+        "Work economically and split large tasks into steps.",
+        "Approvals: "
         + (
-            "Modus Autonom. Shell-Befehle und Dateiänderungen im Projektordner laufen ohne "
-            "Rückfrage."
+            "Autonomous mode. Shell commands and file changes inside the project folder run "
+            "without asking."
             if autonomous
-            else "Der Nutzer bestätigt Shell-Befehle und Dateiänderungen einzeln."
+            else "The user confirms shell commands and file changes one by one."
         ),
-        "Sandbox für Shell-Befehle: Schreiben nur im Projektordner und in $TMPDIR, kein sudo, "
-        "keine Systempakete (apt). .claude/ und Zugangsdaten (SSH, Cloud) sind gesperrt. "
-        "Jeder Befehl läuft für sich; Hintergrundprozesse und Server sind nicht verlässlich "
-        "über mehrere Befehle erreichbar, also Server und Test im selben Befehl starten.",
-        "Netz in der Sandbox nur zu: " + ", ".join(allowed_domains) + ".",
-        "Python-Pakete in eine virtuelle Umgebung im Projekt installieren "
-        "(python3 -m venv .venv), nicht systemweit.",
-        "Arbeitsweise: Nach Änderungen die Tests ausführen und Fehler beheben. Doku und "
-        "CHANGELOG bei Verhaltensänderungen mitpflegen.",
-        "Befehle, die hängen können (Server, GUI, Netz), immer begrenzen, z. B. mit "
-        "timeout 60, und gestartete Hintergrundprozesse im selben Befehl wieder beenden.",
-        "GUI: Kein Display in der Sandbox, auch kein virtuelles (xvfb-run hängt, weil "
-        "Unix-Sockets gesperrt sind). Nicht versuchen. GUI-Logik ohne Fenster testen; "
-        "Screenshots und Klicktests übernimmt der Nutzer. curl kann fehlen, dann Python "
-        "(urllib).",
-        "Git: Ist der Ordner kein Repository, mit git init anlegen. Ein neues Repository auf "
-        "GitHub nur nach Rückfrage beim Nutzer anlegen, dann mit gh repo create --private "
-        "--add-readme, damit main existiert.",
+        "Sandbox for shell commands: writing only in the project folder and in $TMPDIR, no sudo, "
+        "no system packages (apt). .claude/ and credentials (SSH, cloud) are blocked. "
+        "Every command runs on its own; background processes and servers are not reliably "
+        "reachable across several commands, so start server and test in the same command.",
+        "Network in the sandbox only to: " + ", ".join(allowed_domains) + ".",
+        "Install Python packages into a virtual environment inside the project "
+        "(python3 -m venv .venv), not system-wide.",
+        "Way of working: after changes run the tests and fix failures. Keep docs and "
+        "CHANGELOG up to date when behaviour changes.",
+        "Always limit commands that can hang (servers, GUI, network), e.g. with "
+        "timeout 60, and end started background processes in the same command.",
+        "GUI: there is no display in the sandbox, not even a virtual one (xvfb-run hangs "
+        "because Unix sockets are blocked). Do not try. Test GUI logic without a window; "
+        "the user takes care of screenshots and click tests. curl may be missing, then use "
+        "Python (urllib).",
+        "Git: if the folder is not a repository, create one with git init. Create a new "
+        "repository on GitHub only after asking the user, then with gh repo create --private "
+        "--add-readme so that main exists.",
+        "Answer in the language the user writes in.",
     ]
     if github:
         lines.append(
-            "GitHub: Zugang ist eingerichtet (git über HTTPS, GH_TOKEN). Auf einem Feature-Branch "
-            "committen und pushen, Pull Requests mit gh pr create gegen den Standard-Branch, "
-            "falls gh installiert ist. Gesperrt: Force-Push, Löschen von Remote-Branches, Push "
-            "direkt auf main/master, gh pr merge, Branch-Schutz und Branches über gh api ändern."
+            "GitHub: access is set up (git over HTTPS, GH_TOKEN). Commit and push on a feature "
+            "branch, open pull requests with gh pr create against the default branch if gh is "
+            "installed. Blocked: force push, deleting remote branches, pushing straight to "
+            "main/master, gh pr merge, changing branch protection and branches via gh api."
         )
     else:
-        lines.append("GitHub: kein Zugang, git push ist gesperrt. Commits lokal sind möglich.")
+        lines.append("GitHub: no access, git push is blocked. Local commits are possible.")
     return "\n".join(lines)
 
 
@@ -224,7 +226,9 @@ def translate(message: Any) -> list[Event]:
             if isinstance(block, _ToolUseBlock):
                 events.append(ToolCall(block.id, block.name, summarize_tool_input(block.input)))
         if getattr(message, "error", None):
-            events.append(ErrorEvent(f"API-Fehler: {message.error}"))
+            events.append(
+                ErrorEvent(tr(f"API error: {message.error}", f"API-Fehler: {message.error}"))
+            )
     elif isinstance(message, ResultMessage):
         events.append(
             TurnEnd(
@@ -351,7 +355,12 @@ class SdkBackend:
             # The agent process is gone (e.g. killed by a signal) before anything was sent:
             # reconnect once, resuming the conversation, and send the prompt again.
             await self._drop_dead_client()
-            yield Notice("Der Agent-Prozess war beendet. Neu verbunden, Unterhaltung fortgesetzt.")
+            yield Notice(
+                tr(
+                    "The agent process had ended. Reconnected, conversation continued.",
+                    "Der Agent-Prozess war beendet. Neu verbunden, Unterhaltung fortgesetzt.",
+                )
+            )
             client = await self._ensure()
             await client.query(prompt)
         try:
@@ -403,8 +412,12 @@ class Session:
     async def send(self, prompt: str) -> AsyncIterator[Event]:
         if not self.costs.can_send():
             yield ErrorEvent(
-                f"Budget von {format_usd(self.costs.limit_usd)} erreicht. "
-                "Mit /budget <usd> erhöhen."
+                tr(
+                    f"Budget of {format_usd(self.costs.limit_usd)} reached. "
+                    "Raise it with /budget <usd>.",
+                    f"Budget von {format_usd(self.costs.limit_usd)} erreicht. "
+                    "Mit /budget <usd> erhöhen.",
+                )
             )
             return
         self.backend.set_budget(self.costs.remaining)
@@ -427,14 +440,25 @@ class Session:
                 if isinstance(event, TurnEnd):
                     alert = self.costs.take_alert()
                     if alert == "warn":
+                        pct, limit = (
+                            int(self.costs.fraction * 100),
+                            format_usd(self.costs.limit_usd),
+                        )
                         yield Notice(
-                            f"{int(self.costs.fraction * 100)} % des Budgets "
-                            f"({format_usd(self.costs.limit_usd)}) verbraucht."
+                            tr(
+                                f"{pct} % of the budget ({limit}) used.",
+                                f"{pct} % des Budgets ({limit}) verbraucht.",
+                            )
                         )
                     elif alert == "stop":
+                        limit = format_usd(self.costs.limit_usd)
                         yield Notice(
-                            f"Budget von {format_usd(self.costs.limit_usd)} erreicht. "
-                            "Weitere Anfragen sind gesperrt (/budget <usd> erhöht es)."
+                            tr(
+                                f"Budget of {limit} reached. Further requests are blocked "
+                                "(/budget <usd> raises it).",
+                                f"Budget von {limit} erreicht. "
+                                "Weitere Anfragen sind gesperrt (/budget <usd> erhöht es).",
+                            )
                         )
         except AuthError:
             raise

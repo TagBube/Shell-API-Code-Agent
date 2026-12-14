@@ -93,7 +93,7 @@ def test_bar():
 async def test_session_blocks_when_budget_reached(tmp_path):
     ctx, backend, _ = make(tmp_path, [turn(2.5)])
     events = await run(ctx.session)
-    assert any(isinstance(e, Notice) and "erreicht" in e.text for e in events)
+    assert any(isinstance(e, Notice) and "reached" in e.text for e in events)
     blocked = await run(ctx.session, "again")
     assert len(blocked) == 1 and isinstance(blocked[0], ErrorEvent)
     assert backend.prompts == ["hi"]  # second prompt never reached the backend
@@ -148,7 +148,7 @@ async def test_model_switch(tmp_path):
     await dispatch("/model opus", ctx)
     assert backend.model == "claude-opus-5-5" and ctx.session.model == "claude-opus-5-5"
     await dispatch("/model gibtsnicht", ctx)
-    assert "Unbekanntes Modell" in buf.getvalue()
+    assert "Unknown model" in buf.getvalue()
     assert backend.model == "claude-opus-5-5"
 
 
@@ -177,13 +177,13 @@ async def test_cost_shows_models_and_total(tmp_path):
     await run(ctx.session)
     await dispatch("/cost", ctx)
     out = buf.getvalue()
-    assert "sonnet-5-5" in out and "$0.0421" in out and "Schätzung" in out
+    assert "sonnet-5-5" in out and "$0.0421" in out and "estimate" in out
 
 
 async def test_cost_without_requests(tmp_path):
     ctx, _, buf = make(tmp_path)
     await dispatch("/cost", ctx)
-    assert "Noch keine Anfrage" in buf.getvalue()
+    assert "No request sent yet" in buf.getvalue()
 
 
 async def test_budget_show_and_set(tmp_path):
@@ -193,7 +193,7 @@ async def test_budget_show_and_set(tmp_path):
     await dispatch("/budget abc", ctx)
     await dispatch("/budget -1", ctx)
     assert ctx.session.costs.limit_usd == 5.0
-    assert "Keine gültige Zahl" in buf.getvalue() and "größer als 0" in buf.getvalue()
+    assert "Not a valid number" in buf.getvalue() and "greater than 0" in buf.getvalue()
 
 
 async def test_status_shows_login_and_budget(tmp_path):
@@ -201,16 +201,16 @@ async def test_status_shows_login_and_budget(tmp_path):
     await run(ctx.session)
     await dispatch("/status", ctx)
     out = buf.getvalue()
-    for expected in ("Ordner", "Modell", "API-Key", "Quelle: env", "Budget", "sess-1"):
+    for expected in ("Folder", "Model", "API key", "source: env", "Budget", "sess-1"):
         assert expected in out
-    assert "geprüft" not in out  # verified after the first request
+    assert "checked on the first request" not in out  # verified after the first request
     assert "sk-ant" not in out
 
 
 async def test_status_before_first_request_says_unverified(tmp_path):
     ctx, _, buf = make(tmp_path)
     await dispatch("/status", ctx)
-    assert "wird bei der ersten Anfrage geprüft" in buf.getvalue()
+    assert "checked on the first request" in buf.getvalue()
 
 
 # ---- /compact, /resume (milestone 5)
@@ -230,7 +230,7 @@ async def test_compact_forwards_to_the_model_as_a_normal_turn(tmp_path):
 async def test_compact_without_runner_reports_error(tmp_path):
     ctx, _, buf = make(tmp_path)
     await dispatch("/compact", ctx)
-    assert "nicht verfügbar" in buf.getvalue()
+    assert "not available" in buf.getvalue()
 
 
 def sessions(_folder):
@@ -255,14 +255,14 @@ async def test_resume_rejects_bad_number(tmp_path, arg):
     ctx, backend, buf = make(tmp_path)
     ctx.list_sessions = sessions
     await dispatch(f"/resume {arg}", ctx)
-    assert not getattr(backend, "restarted", []) and "Keine Sitzung" in buf.getvalue()
+    assert not getattr(backend, "restarted", []) and "No session" in buf.getvalue()
 
 
 async def test_resume_without_sessions(tmp_path):
     ctx, _, buf = make(tmp_path)
     ctx.list_sessions = lambda _f: []
     await dispatch("/resume", ctx)
-    assert "Keine früheren Sitzungen" in buf.getvalue()
+    assert "No earlier sessions" in buf.getvalue()
 
 
 async def test_resume_survives_unreadable_store(tmp_path):
@@ -273,24 +273,24 @@ async def test_resume_survives_unreadable_store(tmp_path):
 
     ctx.list_sessions = broken
     await dispatch("/resume", ctx)
-    assert "nicht lesbar" in buf.getvalue()
+    assert "not readable" in buf.getvalue()
 
 
-# ---- /autonom and status (3.3a, 3.3b)
+# ---- /autonomous (alias /autonom) and status (3.3a, 3.3b)
 async def test_autonom_command_toggles_mode(tmp_path):
     from saca.permissions import PermissionManager
 
     ctx, backend, buf = make(tmp_path)
     ctx.permissions = PermissionManager(tmp_path, object())
     await dispatch("/autonom", ctx)
-    assert "Nachfragen" in buf.getvalue()
-    await dispatch("/autonom an", ctx)
+    assert "Ask" in buf.getvalue()
+    await dispatch("/autonomous on", ctx)
     assert ctx.permissions.autonomous is True
     assert backend.restarted == [None]
-    await dispatch("/autonom aus", ctx)
+    await dispatch("/autonomous off", ctx)
     assert ctx.permissions.autonomous is False
     await dispatch("/autonom vielleicht", ctx)
-    assert "Bitte /autonom an" in buf.getvalue()
+    assert "Please use /autonomous on" in buf.getvalue()
 
 
 async def test_status_shows_mode_and_github(tmp_path):
@@ -300,4 +300,4 @@ async def test_status_shows_mode_and_github(tmp_path):
     ctx.permissions = PermissionManager(tmp_path, object(), autonomous=True, github=True)
     await dispatch("/status", ctx)
     out = buf.getvalue()
-    assert "Autonom" in out and "Feature-Branches" in out
+    assert "Autonomous" in out and "feature branches" in out

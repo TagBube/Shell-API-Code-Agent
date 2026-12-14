@@ -25,13 +25,28 @@ from .config import (
 )
 from .costs import CostTracker
 from .demo import DEMO_CREDENTIALS, DemoBackend, demo_sessions
+from .i18n import tr
 from .keyboard import InterruptKeys
 from .permissions import PermissionManager, TerminalPrompter, project_files_of_interest
 from .repl import run_repl
 from .sandbox import missing_sandbox_tools
 from .ui import Ui, short_path
 
-USAGE = """\
+USAGE_EN = """\
+saca – terminal interface for the Claude Agent SDK (unofficial).
+
+  saca                      start in the current folder
+  saca <name|path>          open a project (shortcut) or folder
+  saca add <name> [path]    register a project (default: current folder)
+  saca list                 show registered projects
+  saca demo                 try the interface without an API key (script, no network)
+  saca remove <name>        remove a project
+  saca version              show the version
+
+Language: SACA_LANG=de switches the interface to German.
+"""
+
+USAGE_DE = """\
 saca – Terminal-Oberfläche für das Claude Agent SDK (inoffiziell).
 
   saca                      im aktuellen Ordner starten
@@ -41,7 +56,13 @@ saca – Terminal-Oberfläche für das Claude Agent SDK (inoffiziell).
   saca demo                 Oberfläche ohne API-Key ausprobieren (Skript, kein Netz)
   saca remove <name>        Projekt entfernen
   saca version              Version anzeigen
+
+Sprache: SACA_LANG=en schaltet die Oberfläche auf Englisch.
 """
+
+
+def usage() -> str:
+    return tr(USAGE_EN, USAGE_DE)
 
 
 def _resolve_target(arg: str | None, store: Store) -> Path:
@@ -53,7 +74,9 @@ def _resolve_target(arg: str | None, store: Store) -> Path:
     candidate = Path(arg).expanduser()
     if candidate.is_dir():
         return candidate.resolve()
-    raise ConfigError(f"Weder Projekt noch Ordner: {arg}")
+    raise ConfigError(
+        tr(f"Neither a project nor a folder: {arg}", f"Weder Projekt noch Ordner: {arg}")
+    )
 
 
 def _pick_project(store: Store) -> Path | None:
@@ -62,10 +85,10 @@ def _pick_project(store: Store) -> Path | None:
     if not projects or not sys.stdin.isatty():
         return None
     names = sorted(projects)
-    print("Projekte (Enter = aktueller Ordner):")
+    print(tr("Projects (Enter = current folder):", "Projekte (Enter = aktueller Ordner):"))
     for index, name in enumerate(names, 1):
         print(f"  {index}. {name}  {short_path(projects[name])}")
-    choice = input("Nummer: ").strip()
+    choice = input(tr("Number: ", "Nummer: ")).strip()
     if choice.isdigit() and 1 <= int(choice) <= len(names):
         return Path(projects[names[int(choice) - 1]])
     return None
@@ -74,15 +97,23 @@ def _pick_project(store: Store) -> Path | None:
 def _ask_trust(folder: Path) -> bool:
     if not sys.stdin.isatty():
         return False  # no terminal: cannot ask, so do not trust
-    print(f"\nDem Ordner {folder} vertrauen?")
+    print(tr(f"\nTrust the folder {folder}?", f"\nDem Ordner {folder} vertrauen?"))
     found = project_files_of_interest(folder)
     if found:
-        print("Folgendes würde geladen: " + ", ".join(found))
+        print(tr("This would be loaded: ", "Folgendes würde geladen: ") + ", ".join(found))
     print(
-        "Projekteinstellungen können Hooks und Freigaben enthalten. "
-        "Nur Ordnern vertrauen, die du kennst."
+        tr(
+            "Project settings can contain hooks and approvals. Only trust folders you know.",
+            "Projekteinstellungen können Hooks und Freigaben enthalten. "
+            "Nur Ordnern vertrauen, die du kennst.",
+        )
     )
-    return input("Vertrauen [j/N]: ").strip().lower() in ("j", "ja", "y", "yes")
+    return input(tr("Trust [y/N]: ", "Vertrauen [j/N]: ")).strip().lower() in (
+        "j",
+        "ja",
+        "y",
+        "yes",
+    )
 
 
 def _run(target: str | None, store: Store) -> int:
@@ -97,13 +128,12 @@ def _run(target: str | None, store: Store) -> int:
         return 1
 
     if credentials.source == "prompt" and input(
-        "Key im Schlüsselbund speichern? [j/N]: "
-    ).strip().lower() in (
-        "j",
-        "ja",
-    ):
+        tr("Save the key in the keyring? [y/N]: ", "Key im Schlüsselbund speichern? [j/N]: ")
+    ).strip().lower() in ("j", "ja", "y", "yes"):
         ui.notice(
-            "Gespeichert." if keyring_set(credentials.key) else "Schlüsselbund nicht verfügbar."
+            tr("Saved.", "Gespeichert.")
+            if keyring_set(credentials.key)
+            else tr("Keyring not available.", "Schlüsselbund nicht verfügbar.")
         )
 
     trusted = store.is_trusted(folder)
@@ -113,8 +143,16 @@ def _run(target: str | None, store: Store) -> int:
 
     missing = missing_sandbox_tools()
     if missing:
-        ui.error("Sandbox nicht verfügbar, es fehlt: " + ", ".join(missing))
-        ui.notice("Installation (Ubuntu/Debian): sudo apt-get install bubblewrap socat")
+        ui.error(
+            tr("Sandbox not available, missing: ", "Sandbox nicht verfügbar, es fehlt: ")
+            + ", ".join(missing)
+        )
+        ui.notice(
+            tr(
+                "Installation (Ubuntu/Debian): sudo apt-get install bubblewrap socat",
+                "Installation (Ubuntu/Debian): sudo apt-get install bubblewrap socat",
+            )
+        )
         return 1
 
     token = github_token()
@@ -145,9 +183,20 @@ def _run(target: str | None, store: Store) -> int:
     )
     ui.banner(folder, model, credentials.source, trusted)
     if autonomous:
-        ui.notice("Modus Autonom: keine Rückfragen im Projektordner (/autonom aus schaltet ab).")
+        ui.notice(
+            tr(
+                "Autonomous mode: no questions inside the project folder "
+                "(/autonomous off switches it off).",
+                "Modus Autonom: keine Rückfragen im Projektordner (/autonomous off schaltet ab).",
+            )
+        )
     if token is not None:
-        ui.notice("GitHub-Zugang an: Push auf Feature-Branches erlaubt, nicht auf main.")
+        ui.notice(
+            tr(
+                "GitHub access on: push to feature branches allowed, not to main.",
+                "GitHub-Zugang an: Push auf Feature-Branches erlaubt, nicht auf main.",
+            )
+        )
     return asyncio.run(run_repl(ctx))
 
 
@@ -180,14 +229,20 @@ def _run_demo() -> int:
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     if sys.platform == "win32":
-        print("saca läuft unter Windows nur über WSL2. Bitte dort starten.", file=sys.stderr)
+        print(
+            tr(
+                "On Windows saca runs only through WSL2. Please start it there.",
+                "saca läuft unter Windows nur über WSL2. Bitte dort starten.",
+            ),
+            file=sys.stderr,
+        )
         return 1
 
     store = Store()
     command = args[0] if args else None
     try:
         if command in ("-h", "--help", "help"):
-            print(USAGE)
+            print(usage())
             return 0
         if command == "demo":
             return _run_demo()
@@ -196,10 +251,10 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if command == "add":
             if len(args) < 2:
-                print(USAGE)
+                print(usage())
                 return 1
             folder = store.add_project(args[1], args[2] if len(args) > 2 else Path.cwd())
-            print(f"Projekt {args[1]} → {folder}")
+            print(tr(f"Project {args[1]} → {folder}", f"Projekt {args[1]} → {folder}"))
             return 0
         if command == "list":
             for name, path in sorted(store.projects().items()):
@@ -207,7 +262,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if command == "remove":
             if len(args) < 2:
-                print(USAGE)
+                print(usage())
                 return 1
             store.remove_project(args[1])
             return 0

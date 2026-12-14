@@ -49,7 +49,7 @@ async def test_denied_edit_skips_bash(tmp_path):
     session, prompter = make(tmp_path, Decision("deny", "nein"))
     events = await run(session, "mach was")
     assert [r.tool for r in prompter.requests] == ["Edit"]
-    assert "unverändert" in text(events)
+    assert "unchanged" in text(events)
 
 
 async def test_outside_scenario_marks_path(tmp_path):
@@ -61,13 +61,13 @@ async def test_outside_scenario_marks_path(tmp_path):
 async def test_push_scenario_is_blocked_by_hook(tmp_path):
     session, prompter = make(tmp_path)
     events = await run(session, "bitte push")
-    assert "Blockiert" in text(events) and prompter.requests == []
+    assert "Blocked" in text(events) and prompter.requests == []
 
 
 async def test_question_scenario(tmp_path):
     session, _ = make(tmp_path)
     events = await run(session, "stell eine frage")
-    assert "Klein anfangen" in text(events)
+    assert "Start small" in text(events)
 
 
 async def test_budget_warning_and_stop_in_demo(tmp_path):
@@ -78,7 +78,7 @@ async def test_budget_warning_and_stop_in_demo(tmp_path):
             if isinstance(e, Notice | ErrorEvent):
                 notices.append(e.text)
     joined = " ".join(notices)
-    assert "Budget" in joined and "erreicht" in joined
+    assert "Budget" in joined and "reached" in joined
 
 
 async def test_interrupt_ends_turn_aborted(tmp_path):
@@ -95,4 +95,4 @@ async def test_interrupt_ends_turn_aborted(tmp_path):
 async def test_demo_compact(tmp_path):
     session, _ = make(tmp_path)
     events = await run(session, "/compact")
-    assert any(isinstance(e, Notice) and "verdichtet" in e.text for e in events)
+    assert any(isinstance(e, Notice) and "condensed" in e.text for e in events)

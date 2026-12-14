@@ -17,6 +17,7 @@ from .agent import ErrorEvent, Notice, Session, TextDelta, ToolCall, TurnEnd
 from .auth import AuthError
 from .commands import REGISTRY, CommandContext, dispatch
 from .costs import format_usd
+from .i18n import tr
 from .keyboard import InterruptKeys
 from .ui import Ui, toolbar_parts
 
@@ -31,10 +32,16 @@ PROMPT_STYLE = Style.from_dict(
     }
 )
 
-ERROR_TEXT = {
-    "error_max_budget_usd": "Budgetgrenze für diese Anfrage erreicht. Mit /budget <usd> erhöhen.",
-    "error_max_turns": "Maximale Rundenzahl erreicht.",
-}
+
+def error_text(subtype: str, detail: str) -> str:
+    if subtype == "error_max_budget_usd":
+        return tr(
+            "Budget limit for this request reached. Raise it with /budget <usd>.",
+            "Budgetgrenze für diese Anfrage erreicht. Mit /budget <usd> erhöhen.",
+        )
+    if subtype == "error_max_turns":
+        return tr("Maximum number of turns reached.", "Maximale Rundenzahl erreicht.")
+    return tr(f"Error: {detail}", f"Fehler: {detail}")
 
 
 async def run_turn(
@@ -74,10 +81,10 @@ async def run_turn(
                 ui.error(event.text)
             elif isinstance(event, TurnEnd):
                 if event.aborted or interrupted:
-                    ui.notice("Antwort abgebrochen.")
+                    ui.notice(tr("Answer cancelled.", "Antwort abgebrochen."))
                 elif event.is_error:
                     detail = "; ".join(event.errors) or event.subtype
-                    ui.error(ERROR_TEXT.get(event.subtype, f"Fehler: {detail}"))
+                    ui.error(error_text(event.subtype, detail))
     finally:
         if keys is not None:
             keys.stop()
@@ -93,7 +100,12 @@ def _flags(ctx: CommandContext) -> tuple[str, ...]:
     if perms is None:
         return ()
     return tuple(
-        name for name, on in (("autonom", perms.autonomous), ("github", perms.github)) if on
+        name
+        for name, on in (
+            (tr("autonomous", "autonom"), perms.autonomous),
+            ("github", perms.github),
+        )
+        if on
     )
 
 

@@ -2,7 +2,6 @@ import pytest
 from claude_agent_sdk import PermissionResultAllow, PermissionResultDeny
 
 from saca.permissions import (
-    EDIT_GROUP,
     Decision,
     PermissionManager,
     command_prefix,
@@ -217,7 +216,7 @@ async def test_bash_session_allow_covers_variants_of_prefix(tmp_path):
     await mgr.can_use_tool("Bash", {"command": "python -m pytest"}, None)
     again = await mgr.can_use_tool("Bash", {"command": "python -m pytest -k foo -q"}, None)
     assert isinstance(again, PermissionResultAllow) and len(prompter.requests) == 1
-    assert prompter.requests[0].session_scope == "alle Befehle mit python -m pytest"
+    assert prompter.requests[0].session_scope == "all commands starting with python -m pytest"
 
 
 async def test_bash_chain_needs_every_part_approved(tmp_path):
@@ -242,7 +241,7 @@ async def test_edit_tools_share_one_session_approval(tmp_path):
         result = await mgr.can_use_tool(tool, {"file_path": "b"}, None)
         assert isinstance(result, PermissionResultAllow)
     assert len(prompter.requests) == 1
-    assert prompter.requests[0].session_scope == EDIT_GROUP
+    assert prompter.requests[0].session_scope == "file changes"
 
 
 # ---- autonomous mode (3.3a)
@@ -288,21 +287,21 @@ def test_push_allowed_on_feature_branch(command):
 @pytest.mark.parametrize(
     ("command", "branch", "reason"),
     [
-        ("git push --force origin feat", "feat", "Force"),
-        ("git push -f", "feat", "Force"),
-        ("git push -uf origin feat", "feat", "Force"),
-        ("git push --force-with-lease=feat origin feat", "feat", "Force"),
-        ("git push origin +feat", "feat", "Force"),
-        ("git push origin --delete old", "feat", "Löschen"),
-        ("git push origin :old", "feat", "Löschen"),
+        ("git push --force origin feat", "feat", "force"),
+        ("git push -f", "feat", "force"),
+        ("git push -uf origin feat", "feat", "force"),
+        ("git push --force-with-lease=feat origin feat", "feat", "force"),
+        ("git push origin +feat", "feat", "force"),
+        ("git push origin --delete old", "feat", "deleting"),
+        ("git push origin :old", "feat", "deleting"),
         ("git push origin main", "feat", "main"),
         ("git push origin feat:main", "feat", "main"),
         ("git push origin HEAD:refs/heads/master", "feat", "master"),
         ("git push", "main", "main"),
         ("git push origin HEAD", "main", "main"),
-        ("git push", None, "nicht ermittelbar"),
-        ("git push --mirror", "feat", "Spiegeln"),
-        ('bash -c "git push origin feat"', "feat", "verschachtelt"),
+        ("git push", None, "cannot be determined"),
+        ("git push --mirror", "feat", "mirroring"),
+        ('bash -c "git push origin feat"', "feat", "nested"),
     ],
 )
 def test_push_violations(command, branch, reason):
@@ -330,23 +329,23 @@ async def test_hook_without_github_blocks_every_push(tmp_path):
     denied = await mgr.pre_tool_use(
         {"tool_name": "Bash", "tool_input": {"command": "git push origin feat"}}, "t", None
     )
-    assert "GitHub-Zugang" in denied["hookSpecificOutput"]["permissionDecisionReason"]
+    assert "GitHub access" in denied["hookSpecificOutput"]["permissionDecisionReason"]
 
 
 # ---- gh guard rails (3.3b)
 @pytest.mark.parametrize(
     ("command", "reason"),
     [
-        ("gh repo delete TagBube/x --yes", "Repositories"),
-        ("gh pr merge 3 --squash", "Mergen"),
-        ("gh api -X DELETE repos/o/r/git/refs/heads/feat", "Branches"),
+        ("gh repo delete TagBube/x --yes", "repository"),
+        ("gh pr merge 3 --squash", "merging"),
+        ("gh api -X DELETE repos/o/r/git/refs/heads/feat", "branches"),
         (
             "gh api --method PATCH repos/o/r/git/refs/heads/main -f sha=abc -F force=true",
-            "Branches",
+            "branches",
         ),
         ("gh api repos/o/r/git/refs -f ref=refs/heads/main -f sha=abc", "main"),
-        ("gh api -X DELETE repos/o/r/branches/main/protection", "Branch-Schutz"),
-        ("gh api -XPUT repos/o/r/branches/main/protection --input p.json", "Branch-Schutz"),
+        ("gh api -X DELETE repos/o/r/branches/main/protection", "branch protection"),
+        ("gh api -XPUT repos/o/r/branches/main/protection --input p.json", "branch protection"),
     ],
 )
 def test_gh_violations(command, reason):
@@ -377,7 +376,7 @@ async def test_hook_with_github_blocks_gh_merge(tmp_path):
     denied = await mgr.pre_tool_use(
         {"tool_name": "Bash", "tool_input": {"command": "gh pr merge 1"}}, "t", None
     )
-    assert "Mergen" in denied["hookSpecificOutput"]["permissionDecisionReason"]
+    assert "merging" in denied["hookSpecificOutput"]["permissionDecisionReason"]
 
 
 @pytest.mark.parametrize(

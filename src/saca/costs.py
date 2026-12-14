@@ -12,6 +12,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from .config import BUDGET_WARN_FRACTION, DEFAULT_BUDGET_USD
+from .i18n import tr
 
 
 @dataclass(frozen=True)
@@ -113,7 +114,9 @@ class CostTracker:
 
     def set_limit(self, usd: float) -> None:
         if usd <= 0:
-            raise ValueError("Das Budget muss größer als 0 sein.")
+            raise ValueError(
+                tr("The budget must be greater than 0.", "Das Budget muss größer als 0 sein.")
+            )
         self.limit_usd = usd
         self._alerted = {a for a in self._alerted if self._still_reached(a)}
 

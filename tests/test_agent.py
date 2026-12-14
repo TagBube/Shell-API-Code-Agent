@@ -170,7 +170,7 @@ def test_autonomous_and_github_options(tmp_path):
     assert token not in opts.env["GIT_CONFIG_VALUE_0"]  # helper reads the env, no token copy
     assert opts.env["PIP_CACHE_DIR"] == str(tmp_path / "cache" / "pip")
     hint = opts.system_prompt["append"]
-    assert "Autonom" in hint and "Feature-Branch" in hint and token not in hint
+    assert "Autonomous" in hint and "feature branch" in hint and token not in hint
 
     backend.set_autonomous(False)
     assert backend.build_options().sandbox["autoAllowBashIfSandboxed"] is False
@@ -226,4 +226,4 @@ async def test_backend_reconnects_when_agent_process_died(tmp_path, monkeypatch)
     events = [e async for e in backend.send("weiter")]
     assert len(created) == 2
     assert created[1].options.resume == "sess-9"  # conversation continues
-    assert any(isinstance(e, Notice) and "neu verbunden" in e.text.lower() for e in events)
+    assert any(isinstance(e, Notice) and "reconnected" in e.text.lower() for e in events)

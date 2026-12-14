@@ -1,4 +1,4 @@
-"""Terminal presentation (rich). Calm, few colours, one accent. See docs/entscheidungen.md."""
+"""Terminal presentation (rich). Calm, few colours, one accent."""
 
 from __future__ import annotations
 
@@ -8,6 +8,8 @@ from rich.console import Console
 from rich.markup import escape
 from rich.text import Text
 from rich.theme import Theme
+
+from .i18n import tr
 
 ACCENT = "#5fb3a1"
 THEME = Theme(
@@ -45,13 +47,32 @@ class Ui:
         c.print(Text.assemble(("  saca", "bold accent"), ("  ·  Shell API Code Agent", "muted")))
         c.print(f"  [muted]{short_path(folder)}  ·  {short_model(model)}  ·  Key: {key_source}[/]")
         if demo:
-            c.print("  [warn]Demo-Modus: Skript statt Modell, keine API-Aufrufe.[/]")
-            c.print('  [muted]Probiere: irgendeinen Satz · "frage" · "außerhalb" · "push"[/]')
+            c.print(
+                tr(
+                    "  [warn]Demo mode: script instead of a model, no API calls.[/]",
+                    "  [warn]Demo-Modus: Skript statt Modell, keine API-Aufrufe.[/]",
+                )
+            )
+            c.print(
+                tr(
+                    '  [muted]Try: any sentence · "question" · "outside" · "push"[/]',
+                    '  [muted]Probiere: irgendeinen Satz · "frage" · "außerhalb" · "push"[/]',
+                )
+            )
         if not trusted:
             c.print(
-                "  [warn]Ordner nicht vertraut: Projekteinstellungen und CLAUDE.md sind aus.[/]"
+                tr(
+                    "  [warn]Folder not trusted: project settings and CLAUDE.md are off.[/]",
+                    "  [warn]Ordner nicht vertraut: Projekteinstellungen und CLAUDE.md "
+                    "sind aus.[/]",
+                )
             )
-        c.print("  [muted]/help für Befehle · Ctrl+C bricht die Antwort ab · /exit beendet[/]")
+        c.print(
+            tr(
+                "  [muted]/help for commands · Ctrl+C cancels the answer · /exit quits[/]",
+                "  [muted]/help für Befehle · Ctrl+C bricht die Antwort ab · /exit beendet[/]",
+            )
+        )
         c.print()
 
     def stream(self, text: str) -> None:
@@ -82,7 +103,14 @@ class Ui:
         c = self.console
         c.print()
         if request.outside_path:
-            c.print(f"  [warn]▲ {request.tool} außerhalb des Projektordners[/]")
+            c.print(
+                "  [warn]▲ "
+                + tr(
+                    f"{request.tool} outside the project folder",
+                    f"{request.tool} außerhalb des Projektordners",
+                )
+                + "[/]"
+            )
             c.print(f"  [muted]{request.outside_path}[/]")
         else:
             c.print(f"  [accent]?[/] {request.tool}  [muted]{request.summary}[/]")
@@ -103,7 +131,14 @@ class Ui:
                 f"  [accent]{index}[/] {option.get('label', '')}  "
                 f"[muted]{option.get('description', '')}[/]"
             )
-        hint = "Nummern mit Komma, oder eigener Text" if multi else "Nummer oder eigener Text"
+        hint = (
+            tr(
+                "Numbers separated by commas, or your own text",
+                "Nummern mit Komma, oder eigener Text",
+            )
+            if multi
+            else tr("Number or your own text", "Nummer oder eigener Text")
+        )
         c.print(f"  [muted]{hint}[/]")
 
     def table(self, rows: list[tuple[str, str]]) -> None:

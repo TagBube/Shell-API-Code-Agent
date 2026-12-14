@@ -13,6 +13,8 @@ import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
+from .i18n import tr
+
 KEYRING_SERVICE = "saca"
 KEYRING_ACCOUNT = "anthropic-api-key"
 
@@ -98,7 +100,12 @@ def ask_for_key() -> str | None:
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         return None
     try:
-        value = getpass.getpass("Anthropic API-Key (Eingabe bleibt unsichtbar): ")
+        value = getpass.getpass(
+            tr(
+                "Anthropic API key (input stays hidden): ",
+                "Anthropic API-Key (Eingabe bleibt unsichtbar): ",
+            )
+        )
     except (EOFError, KeyboardInterrupt):
         return None
     return value.strip() or None
@@ -114,7 +121,12 @@ def resolve_credentials(
     env_key = (environ.get("ANTHROPIC_API_KEY") or "").strip()
     if env_key:
         if not is_valid_key_format(env_key):
-            raise AuthError("ANTHROPIC_API_KEY hat kein gültiges Format (erwartet: sk-ant-…).")
+            raise AuthError(
+                tr(
+                    "ANTHROPIC_API_KEY has no valid format (expected: sk-ant-…).",
+                    "ANTHROPIC_API_KEY hat kein gültiges Format (erwartet: sk-ant-…).",
+                )
+            )
         return Credentials(env_key, "env")
 
     stored = ((get_stored or keyring_get)() or "").strip()
@@ -124,10 +136,18 @@ def resolve_credentials(
     entered = ((ask or ask_for_key)() or "").strip()
     if not entered:
         raise AuthError(
-            "Kein API-Key gefunden. Setze ANTHROPIC_API_KEY oder gib beim Start einen Key ein."
+            tr(
+                "No API key found. Set ANTHROPIC_API_KEY or enter a key at startup.",
+                "Kein API-Key gefunden. Setze ANTHROPIC_API_KEY oder gib beim Start einen Key ein.",
+            )
         )
     if not is_valid_key_format(entered):
-        raise AuthError("Der eingegebene Key hat kein gültiges Format (erwartet: sk-ant-…).")
+        raise AuthError(
+            tr(
+                "The key you entered has no valid format (expected: sk-ant-…).",
+                "Der eingegebene Key hat kein gültiges Format (erwartet: sk-ant-…).",
+            )
+        )
     return Credentials(entered, "prompt")
 
 
@@ -168,6 +188,10 @@ def check_key_source(api_key_source: str) -> None:
     """
     if api_key_source != EXPECTED_KEY_SOURCE:
         raise AuthError(
-            f"Der Agent verwendet nicht den API-Key (Quelle: {api_key_source!r}). "
-            "Abbruch, damit keine Chat-Limits oder fremde Anmeldungen genutzt werden."
+            tr(
+                f"The agent is not using the API key (source: {api_key_source!r}). "
+                "Aborted so that no chat limits or other logins are used.",
+                f"Der Agent verwendet nicht den API-Key (Quelle: {api_key_source!r}). "
+                "Abbruch, damit keine Chat-Limits oder fremde Anmeldungen genutzt werden.",
+            )
         )

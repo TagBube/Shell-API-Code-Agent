@@ -17,12 +17,13 @@ from pathlib import Path
 from typing import Any, Literal, Protocol
 
 from .agent import summarize_tool_input
+from .i18n import tr
 
 # Tools that only read; inside the project folder they run without asking.
 READ_TOOLS = frozenset({"Read", "Glob", "Grep", "LS", "NotebookRead"})
 # Tools that change files; "allow for this session" covers the whole group.
 EDIT_TOOLS = frozenset({"Edit", "MultiEdit", "Write", "NotebookEdit"})
-EDIT_GROUP = "Dateien ändern"
+EDIT_GROUP = "file edits"  # key of the session approval; shown translated in the prompt
 # Tools whose arguments contain file paths we can check against the project folder.
 PATH_KEYS = ("file_path", "path", "notebook_path")
 # Tools that still ask in autonomous mode: they reach the network outside the sandbox.
@@ -122,13 +123,13 @@ def command_prefixes(command: str) -> list[str] | None:
 
 PROTECTED_BRANCHES = frozenset({"main", "master"})
 _FORBIDDEN_PUSH_FLAGS = {
-    "--force": "Force-Push",
-    "--force-with-lease": "Force-Push",
-    "--force-if-includes": "Force-Push",
-    "--delete": "Löschen von Remote-Branches",
-    "--mirror": "Spiegeln aller Refs",
-    "--all": "Push aller Branches",
-    "--prune": "Löschen von Remote-Branches",
+    "--force": "force push",
+    "--force-with-lease": "force push",
+    "--force-if-includes": "force push",
+    "--delete": "deleting remote branches",
+    "--mirror": "mirroring all refs",
+    "--all": "pushing all branches",
+    "--prune": "deleting remote branches",
 }
 _PUSH_OPTS_WITH_ARG = {"-o", "--push-option", "--repo", "--receive-pack", "--exec"}
 
@@ -188,9 +189,9 @@ def _push_args_violation(args: list[str], current_branch: str | None) -> str | N
         if arg.startswith("-") and len(arg) > 1:
             letters = arg[1:]
             if "f" in letters:
-                return "Force-Push"
+                return "force push"
             if "d" in letters:
-                return "Löschen von Remote-Branches"
+                return "deleting remote branches"
             i += 2 if arg in _PUSH_OPTS_WITH_ARG else 1
             continue
         positional.append(arg)
@@ -198,21 +199,21 @@ def _push_args_violation(args: list[str], current_branch: str | None) -> str | N
     refspecs = positional[1:]  # first positional is the remote
     if not refspecs:
         if current_branch is None:
-            return "Ziel-Branch nicht ermittelbar (bitte Branch angeben: git push origin <branch>)"
+            return "target branch cannot be determined (name it: git push origin <branch>)"
         refspecs = [current_branch]
     for spec in refspecs:
         if spec.startswith("+"):
-            return "Force-Push"
+            return "force push"
         if spec.startswith(":"):
-            return "Löschen von Remote-Branches"
+            return "deleting remote branches"
         src, _, dst = spec.partition(":")
         target = _strip_heads(dst or src)
         if target == "HEAD":
             target = current_branch or ""
             if not target:
-                return "Ziel-Branch nicht ermittelbar (bitte Branch angeben)"
+                return "target branch cannot be determined (name the branch)"
         if target in PROTECTED_BRANCHES:
-            return f"direkter Push auf {target}"
+            return f"direct push to {target}"
     return None
 
 
@@ -224,7 +225,7 @@ def push_violation(command: str, current_branch: str | None) -> str | None:
             tokens = shlex.split(segment)
         except ValueError:
             if _GIT_PUSH_NESTED_RE.search(segment):
-                return "nicht prüfbarer Push-Befehl"
+                return "push command cannot be checked"
             continue
         args = _push_args(tokens)
         if args is not None:
@@ -232,7 +233,7 @@ def push_violation(command: str, current_branch: str | None) -> str | None:
             if reason:
                 return reason
         elif any(" " in t and _GIT_PUSH_NESTED_RE.search(t) for t in tokens[1:]):
-            return "verschachtelter Push (z. B. in bash -c) ist nicht prüfbar"
+            return "nested push (e.g. in bash -c) cannot be checked"
     return None
 
 
@@ -261,9 +262,9 @@ def gh_violation(command: str) -> str | None:
             continue
         after = text[_GH_RE.search(text).end() :]
         if _GH_PR_MERGE_RE.search(after):
-            return "Mergen von Pull Requests (das entscheidet der Mensch)"
+            return "merging pull requests (a human decides that)"
         if _GH_REPO_DELETE_RE.search(after):
-            return "Löschen eines Repositories"
+            return "deleting a repository"
         if not _GH_API_RE.search(after):
             continue
         found = _GH_WRITE_METHOD_RE.search(after)
@@ -271,12 +272,12 @@ def gh_violation(command: str) -> str | None:
         if not method and _GH_FIELD_RE.search(after):
             method = "POST"
         if "/protection" in after and method:
-            return "Ändern des Branch-Schutzes"
+            return "changing branch protection"
         if "git/refs" in after:
             if method in ("DELETE", "PATCH"):
-                return "Ändern oder Löschen von Branches über die API"
+                return "changing or deleting branches through the API"
             if method in ("POST", "PUT") and _PROTECTED_REF_RE.search(after):
-                return "Anlegen von main/master über die API"
+                return "creating main/master through the API"
     return None
 
 
@@ -306,9 +307,8 @@ def _deny(reason: str) -> dict[str, Any]:
 
 
 PUSH_BLOCKED = (
-    "git push ist gesperrt, weil der GitHub-Zugang ausgeschaltet ist. "
-    "Bitte den Push selbst im Terminal ausführen oder den GitHub-Zugang in den Einstellungen "
-    "einschalten."
+    "git push is blocked because GitHub access is switched off. "
+    "Ask the user to run the push in the terminal or to switch GitHub access on in the settings."
 )
 
 
@@ -379,7 +379,10 @@ def describe_request(tool: str, tool_input: dict[str, Any]) -> tuple[str, str]:
         return summary, detail
     if tool == "Write":
         content = str(tool_input.get("content", ""))
-        return summary, f"{len(content.splitlines())} Zeilen, {len(content)} Zeichen"
+        return summary, tr(
+            f"{len(content.splitlines())} lines, {len(content)} characters",
+            f"{len(content.splitlines())} Zeilen, {len(content)} Zeichen",
+        )
     return summary, ""
 
 
@@ -418,9 +421,13 @@ class PermissionManager:
     @staticmethod
     def _scope_text(tool: str, keys: list[str]) -> str:
         if tool == "Bash":
-            return "alle Befehle mit " + ", ".join(k.removeprefix("Bash:") for k in keys)
+            return tr("all commands starting with ", "alle Befehle mit ") + ", ".join(
+                k.removeprefix("Bash:") for k in keys
+            )
         if tool == "WebFetch":
             return keys[0].removeprefix("WebFetch:")
+        if keys[0] == EDIT_GROUP:
+            return tr("file changes", "Dateien ändern")
         return keys[0]
 
     async def can_use_tool(self, tool: str, tool_input: dict[str, Any], context: Any) -> Any:
@@ -429,7 +436,7 @@ class PermissionManager:
         if tool == "AskUserQuestion":
             answers = await self.prompter.answer(list(tool_input.get("questions", [])))
             if answers is None:
-                return PermissionResultDeny(message="Der Nutzer hat nicht geantwortet.")
+                return PermissionResultDeny(message="The user did not answer.")
             return PermissionResultAllow(
                 updated_input={"questions": tool_input.get("questions", []), "answers": answers}
             )
@@ -459,8 +466,8 @@ class PermissionManager:
             )
         )
         if decision.choice == "deny":
-            reason = decision.reason or "Vom Nutzer abgelehnt."
-            return PermissionResultDeny(message=f"Abgelehnt: {reason}")
+            reason = decision.reason or "Denied by the user."
+            return PermissionResultDeny(message=f"Denied: {reason}")
         if decision.choice == "session" and offer and keys:
             self._session_allowed.update(keys)
         return PermissionResultAllow()
@@ -478,14 +485,14 @@ class PermissionManager:
                 reason = push_violation(command, self.branch_of(self.root))
                 if reason:
                     return _deny(
-                        f"Push abgelehnt: {reason}. Erlaubt sind Pushes auf Feature-Branches "
-                        "ohne Force; main/master nur über einen Pull Request."
+                        f"Push refused: {reason}. Allowed are pushes to feature branches "
+                        "without force; main/master only through a pull request."
                     )
             reason = gh_violation(command)
             if reason:
                 return _deny(
-                    f"GitHub-Befehl abgelehnt: {reason}. Branches, Branch-Schutz, Merges und "
-                    "Repositories verwaltet der Nutzer selbst."
+                    f"GitHub command refused: {reason}. Branches, branch protection, merges and "
+                    "repositories are managed by the user."
                 )
         return {}
 
@@ -519,12 +526,19 @@ class TerminalPrompter:
     async def decide(self, request: PermissionRequest) -> Decision:
         self._ui.permission_request(request)
         scope = f" ({request.session_scope})" if request.session_scope else ""
-        offer = f"  [s] Sitzung{scope}" if request.offer_session else ""
-        self._ui.notice(f"[j] einmal{offer}  [n] ablehnen (n <Grund>)")
+        offer = (
+            tr(f"  [s] session{scope}", f"  [s] Sitzung{scope}") if request.offer_session else ""
+        )
+        self._ui.notice(
+            tr(
+                f"[y] once{offer}  [n] refuse (n <reason>)",
+                f"[j] einmal{offer}  [n] ablehnen (n <Grund>)",
+            )
+        )
         while True:
             raw = await self._line("  ? ")
             if raw is None:
-                return Decision("deny", "Abbruch durch den Nutzer.")
+                return Decision("deny", "Cancelled by the user.")
             head, _, rest = raw.partition(" ")
             head = head.lower()
             if head in ("j", "ja", "y", "yes"):
@@ -533,7 +547,7 @@ class TerminalPrompter:
                 return Decision("session")
             if head in ("n", "nein", "no"):
                 return Decision("deny", rest.strip())
-            self._ui.notice("Bitte j, s oder n eingeben.")
+            self._ui.notice(tr("Please enter y, s or n.", "Bitte j, s oder n eingeben."))
 
     async def answer(self, questions: list[dict[str, Any]]) -> dict[str, Any] | None:
         answers: dict[str, Any] = {}
