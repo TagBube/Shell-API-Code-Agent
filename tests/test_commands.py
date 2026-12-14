@@ -274,3 +274,30 @@ async def test_resume_survives_unreadable_store(tmp_path):
     ctx.list_sessions = broken
     await dispatch("/resume", ctx)
     assert "nicht lesbar" in buf.getvalue()
+
+
+# ---- /autonom and status (3.3a, 3.3b)
+async def test_autonom_command_toggles_mode(tmp_path):
+    from saca.permissions import PermissionManager
+
+    ctx, backend, buf = make(tmp_path)
+    ctx.permissions = PermissionManager(tmp_path, object())
+    await dispatch("/autonom", ctx)
+    assert "Nachfragen" in buf.getvalue()
+    await dispatch("/autonom an", ctx)
+    assert ctx.permissions.autonomous is True
+    assert backend.restarted == [None]
+    await dispatch("/autonom aus", ctx)
+    assert ctx.permissions.autonomous is False
+    await dispatch("/autonom vielleicht", ctx)
+    assert "Bitte /autonom an" in buf.getvalue()
+
+
+async def test_status_shows_mode_and_github(tmp_path):
+    from saca.permissions import PermissionManager
+
+    ctx, _, buf = make(tmp_path)
+    ctx.permissions = PermissionManager(tmp_path, object(), autonomous=True, github=True)
+    await dispatch("/status", ctx)
+    out = buf.getvalue()
+    assert "Autonom" in out and "Feature-Branches" in out

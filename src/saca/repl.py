@@ -78,6 +78,15 @@ async def run_turn(session: Session, ui: Ui, prompt: str) -> None:
     ui.console.print()
 
 
+def _flags(ctx: CommandContext) -> tuple[str, ...]:
+    perms = ctx.permissions
+    if perms is None:
+        return ()
+    return tuple(
+        name for name, on in (("autonom", perms.autonomous), ("github", perms.github)) if on
+    )
+
+
 def make_toolbar(session: Session, ctx: CommandContext):
     def toolbar() -> FormattedText:
         c = session.costs
@@ -89,6 +98,7 @@ def make_toolbar(session: Session, ctx: CommandContext):
                 format_usd(c.limit_usd),
                 c.fraction,
                 c.state,
+                _flags(ctx),
             )
         )
 

@@ -117,7 +117,10 @@ def test_sdk_options_are_conservative(tmp_path):
         assert opts.permission_mode == "default"
         assert opts.setting_sources == (["project"] if trusted else [])
         assert opts.include_partial_messages is True
-        assert opts.system_prompt == {"type": "preset", "preset": "claude_code"}
+        assert opts.system_prompt["type"] == "preset"
+        assert opts.system_prompt["preset"] == "claude_code"
+        assert "Sandbox" in opts.system_prompt["append"]
+        assert opts.env["GH_TOKEN"] == ""  # no GitHub access unless switched on
         assert opts.env["ANTHROPIC_API_KEY"] == KEY
         assert opts.env["CLAUDE_CODE_OAUTH_TOKEN"] == ""
         assert opts.allowed_tools == []  # nothing pre-approved
@@ -129,3 +132,50 @@ def test_sdk_options_are_conservative(tmp_path):
         assert sandbox["allowUnsandboxedCommands"] is False
         assert sandbox["autoAllowBashIfSandboxed"] is False
         assert {"name": "ANTHROPIC_API_KEY", "mode": "deny"} in sandbox["credentials"]["envVars"]
+
+
+def test_autonomous_and_github_options(tmp_path):
+    from saca.agent import SdkBackend
+
+    manager = PermissionManager(tmp_path, object())
+    token = "github_pat_" + "x" * 30
+    backend = SdkBackend(
+        CREDS,
+        tmp_path,
+        "claude-sonnet-5-5",
+        load_project_settings=True,
+        permissions=manager,
+        autonomous=True,
+        github_token=token,
+        allowed_domains=["pypi.org", "github.com"],
+        pip_cache=tmp_path / "cache" / "pip",
+    )
+    opts = backend.build_options()
+    sandbox = opts.sandbox
+    # autonomous only skips the question, the sandbox stays strict
+    assert sandbox["autoAllowBashIfSandboxed"] is True
+    assert sandbox["failIfUnavailable"] is True
+    assert sandbox["allowUnsandboxedCommands"] is False
+    assert {"name": "ANTHROPIC_API_KEY", "mode": "deny"} in sandbox["credentials"]["envVars"]
+    assert sandbox["network"]["allowedDomains"] == ["pypi.org", "github.com"]
+    assert sandbox["filesystem"]["allowWrite"] == [str(tmp_path / "cache" / "pip")]
+    assert opts.permission_mode == "default"  # never bypassPermissions
+    assert opts.env["GH_TOKEN"] == token
+    assert opts.env["GITHUB_TOKEN"] == ""
+    assert opts.env["GIT_CONFIG_KEY_0"] == "credential.https://github.com.helper"
+    assert token not in opts.env["GIT_CONFIG_VALUE_0"]  # helper reads the env, no token copy
+    assert opts.env["PIP_CACHE_DIR"] == str(tmp_path / "cache" / "pip")
+    hint = opts.system_prompt["append"]
+    assert "Autonom" in hint and "Feature-Branch" in hint and token not in hint
+
+    backend.set_autonomous(False)
+    assert backend.build_options().sandbox["autoAllowBashIfSandboxed"] is False
+
+
+async def test_session_set_autonomous_restarts_with_resume():
+    backend = FakeBackend([[SessionStart("ANTHROPIC_API_KEY", "m", "s-1")]])
+    backend.set_autonomous = lambda enabled: setattr(backend, "autonomous", enabled)
+    session = Session(backend, CREDS, "m")
+    await collect(session)
+    await session.set_autonomous(True)
+    assert backend.autonomous is True and backend.restarted == ["s-1"]

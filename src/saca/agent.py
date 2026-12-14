@@ -14,15 +14,75 @@ from typing import Any, Protocol
 from .auth import AuthError, Credentials, agent_env, check_key_source, redact
 from .costs import CostTracker, ModelUsageRow, format_usd, usage_rows_from_sdk
 
-SANDBOX_SETTINGS: dict[str, Any] = {
-    "enabled": True,
-    "failIfUnavailable": True,  # no sandbox -> no start (Projektauftrag 3.3)
-    "allowUnsandboxedCommands": False,
-    # Ask before shell commands instead of auto-approving them because they are sandboxed.
-    "autoAllowBashIfSandboxed": False,
-    # Sandboxed commands must not see the key (test: `env` in the agent).
-    "credentials": {"envVars": [{"name": "ANTHROPIC_API_KEY", "mode": "deny"}]},
-}
+
+def sandbox_settings(
+    *,
+    autonomous: bool = False,
+    allowed_domains: list[str] | None = None,
+    writable: list[str] | None = None,
+) -> dict[str, Any]:
+    """Sandbox options (Projektauftrag 3.3, 3.3a). Strict in every mode: no start without a
+    sandbox, no escape. Autonomous mode only skips the question before sandboxed commands."""
+    settings: dict[str, Any] = {
+        "enabled": True,
+        "failIfUnavailable": True,
+        "allowUnsandboxedCommands": False,
+        "autoAllowBashIfSandboxed": autonomous,
+        # Sandboxed commands must not see the key (test: `env` in the agent).
+        "credentials": {"envVars": [{"name": "ANTHROPIC_API_KEY", "mode": "deny"}]},
+    }
+    if allowed_domains:
+        settings["network"] = {"allowedDomains": list(allowed_domains)}
+    if writable:
+        settings["filesystem"] = {"allowWrite": list(writable)}
+    return settings
+
+
+SANDBOX_SETTINGS: dict[str, Any] = sandbox_settings()
+
+
+def agent_hint(
+    *,
+    model: str,
+    remaining_usd: float | None,
+    autonomous: bool,
+    github: bool,
+    allowed_domains: list[str],
+) -> str:
+    """Short context for the model (appended to the system prompt): where it runs and what the
+    sandbox allows, so it does not have to find out by failing."""
+    budget = f"ca. {remaining_usd:.2f} USD" if remaining_usd is not None else "unbekannt"
+    lines = [
+        "Umgebung: saca, eine Terminal-Oberfläche für das Claude Agent SDK.",
+        f"Modell beim Sitzungsstart: {model}. Verbleibendes Sitzungsbudget: {budget}. "
+        "Arbeite sparsam, große Aufgaben in Schritten.",
+        "Freigaben: "
+        + (
+            "Modus Autonom. Shell-Befehle und Dateiänderungen im Projektordner laufen ohne "
+            "Rückfrage."
+            if autonomous
+            else "Der Nutzer bestätigt Shell-Befehle und Dateiänderungen einzeln."
+        ),
+        "Sandbox für Shell-Befehle: Schreiben nur im Projektordner und in $TMPDIR, kein sudo, "
+        "keine Systempakete (apt). .claude/ und Zugangsdaten (SSH, Cloud) sind gesperrt. "
+        "Jeder Befehl läuft für sich; Hintergrundprozesse und Server sind nicht verlässlich "
+        "über mehrere Befehle erreichbar, also Server und Test im selben Befehl starten.",
+        "Netz in der Sandbox nur zu: " + ", ".join(allowed_domains) + ".",
+        "Python-Pakete in eine virtuelle Umgebung im Projekt installieren "
+        "(python3 -m venv .venv), nicht systemweit.",
+        "Arbeitsweise: Nach Änderungen die Tests ausführen und Fehler beheben. Doku und "
+        "CHANGELOG bei Verhaltensänderungen mitpflegen. GUI-Programme lassen sich hier nicht "
+        "anzeigen; Logik so schreiben, dass sie ohne Fenster testbar ist.",
+    ]
+    if github:
+        lines.append(
+            "GitHub: Zugang ist eingerichtet (git über HTTPS, GH_TOKEN). Auf einem Feature-Branch "
+            "committen und pushen, Pull Requests mit gh pr create, falls gh installiert ist. "
+            "Gesperrt: Force-Push, Löschen von Remote-Branches, Push direkt auf main/master."
+        )
+    else:
+        lines.append("GitHub: kein Zugang, git push ist gesperrt. Commits lokal sind möglich.")
+    return "\n".join(lines)
 
 
 @dataclass(frozen=True)
@@ -173,7 +233,15 @@ class SdkBackend:
         *,
         load_project_settings: bool,
         permissions: Any,
+        autonomous: bool = False,
+        github_token: str | None = None,
+        allowed_domains: list[str] | None = None,
+        pip_cache: Path | None = None,
     ) -> None:
+        self.autonomous = autonomous
+        self._github_token = github_token
+        self._allowed_domains = list(allowed_domains or [])
+        self._pip_cache = pip_cache
         self._credentials = credentials
         self._cwd = cwd
         self._model = model
@@ -191,11 +259,22 @@ class SdkBackend:
         await self.close()
         self._resume = resume
 
+    def set_autonomous(self, enabled: bool) -> None:
+        """Takes effect when the SDK client (re)connects."""
+        self.autonomous = enabled
+
     def build_options(self) -> Any:
         from claude_agent_sdk import ClaudeAgentOptions
 
+        hint = agent_hint(
+            model=self._model,
+            remaining_usd=self._max_budget,
+            autonomous=self.autonomous,
+            github=self._github_token is not None,
+            allowed_domains=self._allowed_domains,
+        )
         return ClaudeAgentOptions(
-            system_prompt={"type": "preset", "preset": "claude_code"},
+            system_prompt={"type": "preset", "preset": "claude_code", "append": hint},
             # CLAUDE.md, hooks and permissions of a folder are loaded only after trust.
             setting_sources=["project"] if self._load_project_settings else [],
             include_partial_messages=True,
@@ -204,10 +283,18 @@ class SdkBackend:
             allowed_tools=[],
             can_use_tool=self._permissions.can_use_tool,
             hooks=self._permissions.hooks(),
-            sandbox=dict(SANDBOX_SETTINGS),
+            sandbox=sandbox_settings(
+                autonomous=self.autonomous,
+                allowed_domains=self._allowed_domains,
+                writable=[str(self._pip_cache)] if self._pip_cache else None,
+            ),
             model=self._model,
             cwd=str(self._cwd),
-            env=agent_env(self._credentials),
+            env=agent_env(
+                self._credentials,
+                github_token=self._github_token,
+                pip_cache=str(self._pip_cache) if self._pip_cache else None,
+            ),
             max_budget_usd=self._max_budget,
             resume=self._resume,
         )
@@ -216,6 +303,9 @@ class SdkBackend:
         if self._client is None:
             from claude_agent_sdk import ClaudeSDKClient
 
+            if self._pip_cache is not None:
+                # allowWrite targets must exist on Linux, or writes fail (sandbox docs).
+                self._pip_cache.mkdir(parents=True, exist_ok=True)
             client = ClaudeSDKClient(self.build_options())
             await client.connect()
             self._client = client
@@ -327,6 +417,16 @@ class Session:
         await self.backend.restart(resume=session_id)
         self.costs.new_segment()
         self.session_id = session_id
+
+    async def set_autonomous(self, enabled: bool) -> None:
+        """/autonom: switch the mode. Restarts the SDK client (resuming the conversation)
+        because the sandbox option applies only when connecting."""
+        setter = getattr(self.backend, "set_autonomous", None)
+        if setter is not None:
+            setter(enabled)
+        await self.backend.restart(resume=self.session_id)
+        if self.session_id:
+            self.costs.new_segment()
 
     async def set_budget(self, usd: float) -> None:
         """Change the limit. Restarts the SDK client (resuming the conversation) so the new

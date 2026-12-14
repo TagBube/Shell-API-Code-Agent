@@ -49,6 +49,57 @@ def start_budget(environ: Mapping[str, str] | None = None) -> float:
     return value if value > 0 else DEFAULT_BUDGET_USD
 
 
+_TRUE = frozenset({"1", "true", "yes", "ja", "on", "an"})
+
+# Package sources the sandbox may reach (Projektauftrag 3.3a). GitHub only with the switch (3.3b).
+DEFAULT_ALLOWED_DOMAINS = ("pypi.org", "files.pythonhosted.org", "registry.npmjs.org")
+GITHUB_DOMAINS = (
+    "github.com",
+    "api.github.com",
+    "codeload.github.com",
+    "objects.githubusercontent.com",
+)
+_DOMAIN_RE = re.compile(r"^(\*\.)?[A-Za-z0-9.-]+(:\d+)?$")
+
+
+def _flag(env: Mapping[str, str], name: str) -> bool:
+    return (env.get(name) or "").strip().lower() in _TRUE
+
+
+def start_autonomous(environ: Mapping[str, str] | None = None) -> bool:
+    """Autonomous mode (3.3a) at start, from SACA_AUTONOMOUS (1/true/ja/an)."""
+    return _flag(os.environ if environ is None else environ, "SACA_AUTONOMOUS")
+
+
+def github_token(environ: Mapping[str, str] | None = None) -> str | None:
+    """GitHub token for the agent (3.3b): only if SACA_GITHUB is on and GH_TOKEN is set."""
+    env = os.environ if environ is None else environ
+    if not _flag(env, "SACA_GITHUB"):
+        return None
+    token = (env.get("GH_TOKEN") or env.get("GITHUB_TOKEN") or "").strip()
+    return token or None
+
+
+def allowed_domains(environ: Mapping[str, str] | None = None, *, github: bool = False) -> list[str]:
+    """Defaults plus SACA_ALLOWED_DOMAINS (comma separated, invalid entries ignored)."""
+    env = os.environ if environ is None else environ
+    domains = list(DEFAULT_ALLOWED_DOMAINS)
+    if github:
+        domains += GITHUB_DOMAINS
+    for raw in (env.get("SACA_ALLOWED_DOMAINS") or "").split(","):
+        entry = raw.strip().lower()
+        if entry and _DOMAIN_RE.match(entry) and entry not in domains:
+            domains.append(entry)
+    return domains
+
+
+def pip_cache_dir(environ: Mapping[str, str] | None = None) -> Path:
+    """Writable pip cache for sandboxed commands (~/.cache/saca/pip)."""
+    env = os.environ if environ is None else environ
+    base = Path(env["XDG_CACHE_HOME"]) if env.get("XDG_CACHE_HOME") else Path.home() / ".cache"
+    return base / "saca" / "pip"
+
+
 def _read(path: Path, default):
     try:
         return json.loads(path.read_text(encoding="utf-8"))

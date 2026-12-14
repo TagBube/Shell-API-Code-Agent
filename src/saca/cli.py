@@ -11,7 +11,16 @@ from . import __version__
 from .agent import SdkBackend, Session
 from .auth import AuthError, keyring_set, resolve_credentials
 from .commands import CommandContext
-from .config import ConfigError, Store, start_budget, start_model
+from .config import (
+    ConfigError,
+    Store,
+    allowed_domains,
+    github_token,
+    pip_cache_dir,
+    start_autonomous,
+    start_budget,
+    start_model,
+)
 from .costs import CostTracker
 from .demo import DEMO_CREDENTIALS, DemoBackend, demo_sessions
 from .permissions import PermissionManager, TerminalPrompter, project_files_of_interest
@@ -105,14 +114,30 @@ def _run(target: str | None, store: Store) -> int:
         ui.notice("Installation (Ubuntu/Debian): sudo apt-get install bubblewrap socat")
         return 1
 
-    permissions = PermissionManager(folder, TerminalPrompter(ui))
+    token = github_token()
+    autonomous = start_autonomous()
+    permissions = PermissionManager(
+        folder, TerminalPrompter(ui), autonomous=autonomous, github=token is not None
+    )
     model = start_model()
     backend = SdkBackend(
-        credentials, folder, model, load_project_settings=trusted, permissions=permissions
+        credentials,
+        folder,
+        model,
+        load_project_settings=trusted,
+        permissions=permissions,
+        autonomous=autonomous,
+        github_token=token,
+        allowed_domains=allowed_domains(github=token is not None),
+        pip_cache=pip_cache_dir(),
     )
     session = Session(backend, credentials, model, CostTracker(start_budget()))
     ctx = CommandContext(session, ui, folder, credentials.source, trusted, permissions=permissions)
     ui.banner(folder, model, credentials.source, trusted)
+    if autonomous:
+        ui.notice("Modus Autonom: keine Rückfragen im Projektordner (/autonom aus schaltet ab).")
+    if token is not None:
+        ui.notice("GitHub-Zugang an: Push auf Feature-Branches erlaubt, nicht auf main.")
     return asyncio.run(run_repl(ctx))
 
 
