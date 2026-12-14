@@ -311,3 +311,7 @@ select { min-width: 240px; }
 .switch input:disabled + span { opacity: 0.45; cursor: default; }
 #set-domains { min-width: 280px; }
 #gh-actions { margin-bottom: 12px; }
+/* the switch is a <label>: keep it out of the 190px label column of .form-row */
+.form-row .switch { width: 38px; color: inherit; }
+.switch input { position: absolute; padding: 0; border: 0; margin: 0; box-shadow: none; }
+.switch + .hint { flex: 1; min-width: 0; margin-top: 0; }
