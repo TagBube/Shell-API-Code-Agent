@@ -16,7 +16,7 @@ import webbrowser
 from pathlib import Path
 from typing import Any
 
-from . import APP_NAME, __version__, keystore, updater, wsl
+from . import APP_NAME, __version__, github, keystore, updater, wsl
 from .paths import bundled_wheel, data_dir, wheel_version
 from .store import MODELS, Store, StoreError
 from .terminal import PtySession
@@ -27,6 +27,7 @@ ALLOWED_URL_PREFIXES = (
     "https://www.anthropic.com/",
     "https://console.anthropic.com/",
     "https://github.com/TagBube/",
+    github.FINE_GRAINED_URL,
 )
 HUES = 6  # number of avatar colours in the UI
 
@@ -130,7 +131,14 @@ class Api:
 
         items: list[dict[str, Any]] = []
 
-        def item(item_id: str, title: str, ok: bool, detail: str, action: str | None = None):
+        def item(
+            item_id: str,
+            title: str,
+            ok: bool,
+            detail: str,
+            action: str | None = None,
+            optional: bool = False,
+        ):
             items.append(
                 {
                     "id": item_id,
@@ -138,6 +146,7 @@ class Api:
                     "status": "ok" if ok else "todo",
                     "detail": detail,
                     "action": None if ok else action,
+                    "optional": optional,
                 }
             )
 
@@ -172,7 +181,9 @@ class Api:
                     "distro_install",
                 )
         if env is not None:
-            packages_ok = env["python_ok"] and env["venv"] and env["bwrap"] and env["socat"]
+            packages_ok = (
+                env["python_ok"] and env["venv"] and env["bwrap"] and env["socat"] and env["git"]
+            )
             missing = []
             if not env["python_ok"]:
                 missing.append("Python 3.10+")
@@ -182,6 +193,8 @@ class Api:
                 missing.append("bubblewrap (Sandbox)")
             if not env["socat"]:
                 missing.append("socat")
+            if not env["git"]:
+                missing.append("git")
             item(
                 "packages",
                 "Sandbox und Python",
@@ -190,6 +203,17 @@ class Api:
                 if packages_ok
                 else "Es fehlt: " + ", ".join(missing),
                 "packages" if env["apt"] else None,
+            )
+            tools = env.get("tools_missing", [])
+            item(
+                "tools",
+                "Werkzeuge für Tests (optional)",
+                not tools,
+                "curl, gh, python3-tk vorhanden"
+                if not tools
+                else "Fehlt: " + ", ".join(tools) + ". Für Tests und Pull Requests.",
+                "packages" if env["apt"] and packages_ok else None,
+                optional=True,
             )
             installed_ver = env["saca"]
             saca_ok = bool(installed_ver) and (wheel_ver is None or installed_ver == wheel_ver)
@@ -203,7 +227,7 @@ class Api:
         elif distro:
             item("packages", "Sandbox und Python", False, env_error or "nicht prüfbar", None)
 
-        ready = all(i["status"] == "ok" for i in items) and bool(items)
+        ready = all(i["status"] == "ok" or i.get("optional") for i in items) and bool(items)
         self._ready = ready
         if distro and distro != settings.get("distro"):
             self._store.update_settings({"distro": distro})
@@ -338,6 +362,8 @@ class Api:
 
     # ------------------------------------------------------------ settings and keys
     def settings_update(self, changes: dict[str, Any]) -> dict[str, Any]:
+        if changes.get("github") and github.get_token() is None:
+            return {"ok": False, "error": "Zuerst GitHub verbinden."}
         try:
             self._store.update_settings(changes)
             return {"ok": True, **self.state()}
@@ -369,6 +395,88 @@ class Api:
         if active == key_id:
             active = keys[0]["id"] if keys else None
         self._store.save_keys(keys, active)
+        return self.state()
+
+    # ------------------------------------------------------------ GitHub (3.3b)
+    def _github_connected(self, token: str) -> dict[str, Any]:
+        try:
+            info = github.user_info(token)
+            login = info["login"]
+            github.save_token(token)
+        except github.GithubError as exc:
+            return {"ok": False, "error": str(exc)}
+        # gho_ = OAuth token of the GitHub CLI: access to all repositories of the account.
+        kind = "cli" if token.startswith("gho_") else "token"
+        self._store.update_settings(
+            {"github_login": login, "github_kind": kind, "github_id": info.get("id")}
+        )
+        return {"ok": True, **self.state()}
+
+    def github_status(self) -> dict[str, Any]:
+        return {
+            "connected": github.get_token() is not None,
+            "login": self._store.settings().get("github_login"),
+            "cli": github.find_gh() is not None,
+        }
+
+    def github_from_cli(self) -> dict[str, Any]:
+        """Take over the login of the GitHub CLI on Windows."""
+        gh = github.find_gh()
+        if gh is None:
+            return {"ok": False, "error": "Die GitHub-CLI (gh) ist nicht installiert."}
+        token = github.token_from_cli(gh)
+        if token is None:
+            return {
+                "ok": False,
+                "need_login": True,
+                "error": "Die GitHub-CLI ist nicht angemeldet. Erst „Bei GitHub anmelden“.",
+            }
+        return self._github_connected(token)
+
+    def github_cli_login(self) -> dict[str, Any]:
+        """Log in with the GitHub CLI and take the login over as soon as it is done.
+        Already logged in: connect right away. Otherwise the result arrives as event
+        `github_done` when the console window closes."""
+        gh = github.find_gh()
+        if gh is None:
+            return {"ok": False, "error": "Die GitHub-CLI (gh) ist nicht installiert."}
+        token = github.token_from_cli(gh)
+        if token is not None:
+            return {**self._github_connected(token), "done": True}
+        try:
+            proc = github.open_cli_login(gh)
+        except OSError:
+            return {"ok": False, "error": "Die GitHub-CLI konnte nicht gestartet werden."}
+        threading.Thread(target=self._github_login_worker, args=(gh, proc), daemon=True).start()
+        return {"ok": True, "done": False}
+
+    def _github_login_worker(self, gh: str, proc: Any) -> None:
+        try:
+            proc.wait(timeout=900)
+        except Exception:
+            pass  # window left open: try anyway
+        token = github.token_from_cli(gh)
+        if token is None:
+            result: dict[str, Any] = {
+                "ok": False,
+                "error": "Die Anmeldung bei GitHub wurde nicht abgeschlossen.",
+            }
+        else:
+            result = self._github_connected(token)
+        self._emit("github_done", result)
+
+    def github_set_token(self, token: str) -> dict[str, Any]:
+        token = (token or "").strip()
+        if not github.is_valid_token(token):
+            return {
+                "ok": False,
+                "error": "Das ist kein gültiges GitHub-Token (github_pat_… oder ghp_…).",
+            }
+        return self._github_connected(token)
+
+    def github_disconnect(self) -> dict[str, Any]:
+        github.delete_token()
+        self._store.update_settings({"github": False, "github_login": None, "github_kind": None})
         return self.state()
 
     # ------------------------------------------------------------ projects
@@ -451,11 +559,29 @@ class Api:
                     "error": "Der gespeicherte Schlüssel ist nicht mehr lesbar. "
                     "Bitte in den Einstellungen neu hinterlegen.",
                 }
+        gh_token = None
+        if kind != "demo" and settings.get("github"):
+            gh_token = github.get_token()
+            if gh_token is None:
+                return {
+                    "ok": False,
+                    "error": "Das GitHub-Token ist nicht mehr lesbar. "
+                    "Bitte GitHub in den Einstellungen neu verbinden.",
+                }
         env = wsl.session_env(
             dict(os.environ),
             key,
             settings.get("model"),
             settings.get("budget"),
+            autonomous=kind != "demo" and bool(settings.get("autonomous")),
+            github_token=gh_token,
+            allowed_domains=settings.get("allowed_domains") or "",
+            git_identity=(
+                settings["github_login"],
+                github.noreply_email(settings["github_login"], settings.get("github_id")),
+            )
+            if gh_token and settings.get("github_login")
+            else None,
         )
         argv = wsl.saca_argv(distro, wsl_cwd, extra)
         session = PtySession(

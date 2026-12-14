@@ -2,12 +2,16 @@ import pytest
 from claude_agent_sdk import PermissionResultAllow, PermissionResultDeny
 
 from saca.permissions import (
+    EDIT_GROUP,
     Decision,
     PermissionManager,
+    command_prefix,
+    command_prefixes,
     is_git_push,
     outside_project_path,
     pre_tool_use_hook,
     project_files_of_interest,
+    push_violation,
 )
 from saca.sandbox import missing_sandbox_tools
 
@@ -118,7 +122,7 @@ async def test_session_allow_remembered_for_tool(tmp_path):
     assert len(prompter.requests) == 2
 
 
-async def test_bash_session_allow_is_per_exact_command(tmp_path):
+async def test_bash_session_allow_other_prefix_asks_again(tmp_path):
     mgr, prompter = manager(tmp_path, Decision("session"), Decision("deny", "zu riskant"))
     await mgr.can_use_tool("Bash", {"command": "ls"}, None)
     assert isinstance(
@@ -160,7 +164,7 @@ async def test_unanswered_question_is_denied(tmp_path):
 
 def test_hooks_registered_for_pretooluse(tmp_path):
     mgr, _ = manager(tmp_path)
-    assert pre_tool_use_hook in mgr.hooks()["PreToolUse"][0].hooks
+    assert mgr.pre_tool_use in mgr.hooks()["PreToolUse"][0].hooks
 
 
 # ---- trust / sandbox
@@ -175,3 +179,233 @@ def test_sandbox_prerequisites():
     assert missing_sandbox_tools("linux", which=lambda b: None) == ["bubblewrap", "socat"]
     assert missing_sandbox_tools("linux", which=lambda b: "/usr/bin/" + b) == []
     assert missing_sandbox_tools("darwin", which=lambda b: None) == []
+
+
+# ---- session approvals by command prefix (3.3)
+@pytest.mark.parametrize(
+    ("segment", "prefix"),
+    [
+        ("pytest -q", "pytest"),
+        ("python -m pytest -k foo", "python -m pytest"),
+        ("python script.py", "python"),
+        ("git status --short", "git status"),
+        ("npm run test", "npm run"),
+        ("pip install -e .", "pip install"),
+        ("FOO=1 pytest", "pytest"),
+        ("git --no-pager log", "git"),
+    ],
+)
+def test_command_prefix(segment, prefix):
+    assert command_prefix(segment) == prefix
+
+
+@pytest.mark.parametrize(
+    "segment",
+    ["bash -c 'rm -rf x'", "sh -c ls", "eval ls", "echo $(whoami)", "echo `id`", "sudo ls", "'"],
+)
+def test_command_prefix_refuses_wrappers_and_substitution(segment):
+    assert command_prefix(segment) is None
+
+
+def test_command_prefixes_for_chains():
+    assert command_prefixes("cd src && pytest -q | tail -5") == ["cd", "pytest", "tail"]
+    assert command_prefixes("pytest; bash -c x") is None
+
+
+async def test_bash_session_allow_covers_variants_of_prefix(tmp_path):
+    mgr, prompter = manager(tmp_path, Decision("session"))
+    await mgr.can_use_tool("Bash", {"command": "python -m pytest"}, None)
+    again = await mgr.can_use_tool("Bash", {"command": "python -m pytest -k foo -q"}, None)
+    assert isinstance(again, PermissionResultAllow) and len(prompter.requests) == 1
+    assert prompter.requests[0].session_scope == "alle Befehle mit python -m pytest"
+
+
+async def test_bash_chain_needs_every_part_approved(tmp_path):
+    mgr, prompter = manager(tmp_path, Decision("session"), Decision("once"))
+    await mgr.can_use_tool("Bash", {"command": "pytest"}, None)
+    await mgr.can_use_tool("Bash", {"command": "pytest && rm -rf build"}, None)
+    assert len(prompter.requests) == 2
+
+
+async def test_unrememberable_bash_offers_no_session(tmp_path):
+    mgr, prompter = manager(tmp_path, Decision("session"), Decision("once"))
+    await mgr.can_use_tool("Bash", {"command": "echo $(id)"}, None)
+    await mgr.can_use_tool("Bash", {"command": "echo $(id)"}, None)
+    assert len(prompter.requests) == 2
+    assert not prompter.requests[0].offer_session
+
+
+async def test_edit_tools_share_one_session_approval(tmp_path):
+    mgr, prompter = manager(tmp_path, Decision("session"))
+    await mgr.can_use_tool("Write", {"file_path": "a", "content": "x"}, None)
+    for tool in ("Edit", "MultiEdit", "NotebookEdit", "Write"):
+        result = await mgr.can_use_tool(tool, {"file_path": "b"}, None)
+        assert isinstance(result, PermissionResultAllow)
+    assert len(prompter.requests) == 1
+    assert prompter.requests[0].session_scope == EDIT_GROUP
+
+
+# ---- autonomous mode (3.3a)
+async def test_autonomous_allows_inside_project_without_asking(tmp_path):
+    mgr, prompter = manager(tmp_path)
+    mgr.autonomous = True
+    for tool, tool_input in (
+        ("Bash", {"command": "rm -rf build && mkdir out"}),
+        ("Write", {"file_path": "new/file.py", "content": "x"}),
+        ("Edit", {"file_path": "a.py"}),
+        ("TodoWrite", {"todos": []}),
+    ):
+        assert isinstance(await mgr.can_use_tool(tool, tool_input, None), PermissionResultAllow)
+    assert prompter.requests == []
+
+
+async def test_autonomous_still_asks_outside_project_and_for_webfetch(tmp_path):
+    mgr, prompter = manager(tmp_path, Decision("deny"), Decision("session"))
+    mgr.autonomous = True
+    outside = await mgr.can_use_tool("Write", {"file_path": "/etc/x", "content": ""}, None)
+    assert isinstance(outside, PermissionResultDeny)
+    await mgr.can_use_tool("WebFetch", {"url": "https://example.com/a"}, None)
+    again = await mgr.can_use_tool("WebFetch", {"url": "https://example.com/b"}, None)
+    assert isinstance(again, PermissionResultAllow) and len(prompter.requests) == 2
+
+
+# ---- push guard rails with GitHub access (3.3b)
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git push origin feature/x",
+        "git push -u origin feature/x",
+        "git push --set-upstream origin HEAD",
+        "git push",
+        "git push origin feature/x:feature/x",
+        "git add -A && git commit -m x && git push origin feat",
+    ],
+)
+def test_push_allowed_on_feature_branch(command):
+    assert push_violation(command, "feat") is None
+
+
+@pytest.mark.parametrize(
+    ("command", "branch", "reason"),
+    [
+        ("git push --force origin feat", "feat", "Force"),
+        ("git push -f", "feat", "Force"),
+        ("git push -uf origin feat", "feat", "Force"),
+        ("git push --force-with-lease=feat origin feat", "feat", "Force"),
+        ("git push origin +feat", "feat", "Force"),
+        ("git push origin --delete old", "feat", "Löschen"),
+        ("git push origin :old", "feat", "Löschen"),
+        ("git push origin main", "feat", "main"),
+        ("git push origin feat:main", "feat", "main"),
+        ("git push origin HEAD:refs/heads/master", "feat", "master"),
+        ("git push", "main", "main"),
+        ("git push origin HEAD", "main", "main"),
+        ("git push", None, "nicht ermittelbar"),
+        ("git push --mirror", "feat", "Spiegeln"),
+        ('bash -c "git push origin feat"', "feat", "verschachtelt"),
+    ],
+)
+def test_push_violations(command, branch, reason):
+    assert reason in (push_violation(command, branch) or "")
+
+
+async def test_hook_with_github_allows_feature_push_and_blocks_main(tmp_path):
+    mgr, _ = manager(tmp_path)
+    mgr.github = True
+    mgr.branch_of = lambda folder: "feat"
+
+    def call(command):
+        return mgr.pre_tool_use(
+            {"tool_name": "Bash", "tool_input": {"command": command}}, "t", None
+        )
+
+    assert await call("git push -u origin feat") == {}
+    denied = await call("git push origin main")
+    assert denied["hookSpecificOutput"]["permissionDecision"] == "deny"
+    assert "main" in denied["hookSpecificOutput"]["permissionDecisionReason"]
+
+
+async def test_hook_without_github_blocks_every_push(tmp_path):
+    mgr, _ = manager(tmp_path)
+    denied = await mgr.pre_tool_use(
+        {"tool_name": "Bash", "tool_input": {"command": "git push origin feat"}}, "t", None
+    )
+    assert "GitHub-Zugang" in denied["hookSpecificOutput"]["permissionDecisionReason"]
+
+
+# ---- gh guard rails (3.3b)
+@pytest.mark.parametrize(
+    ("command", "reason"),
+    [
+        ("gh repo delete TagBube/x --yes", "Repositories"),
+        ("gh pr merge 3 --squash", "Mergen"),
+        ("gh api -X DELETE repos/o/r/git/refs/heads/feat", "Branches"),
+        (
+            "gh api --method PATCH repos/o/r/git/refs/heads/main -f sha=abc -F force=true",
+            "Branches",
+        ),
+        ("gh api repos/o/r/git/refs -f ref=refs/heads/main -f sha=abc", "main"),
+        ("gh api -X DELETE repos/o/r/branches/main/protection", "Branch-Schutz"),
+        ("gh api -XPUT repos/o/r/branches/main/protection --input p.json", "Branch-Schutz"),
+    ],
+)
+def test_gh_violations(command, reason):
+    from saca.permissions import gh_violation
+
+    assert reason in (gh_violation(command) or "")
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "gh pr create --fill --base main",
+        "gh api repos/o/r/branches --jq '.[].name'",
+        "gh api repos/o/r/git/refs -f ref=refs/heads/feat -f sha=abc",
+        "gh repo create TagBube/x --private --add-readme",
+        "gh pr view 3",
+    ],
+)
+def test_gh_allowed(command):
+    from saca.permissions import gh_violation
+
+    assert gh_violation(command) is None
+
+
+async def test_hook_with_github_blocks_gh_merge(tmp_path):
+    mgr, _ = manager(tmp_path)
+    mgr.github = True
+    denied = await mgr.pre_tool_use(
+        {"tool_name": "Bash", "tool_input": {"command": "gh pr merge 1"}}, "t", None
+    )
+    assert "Mergen" in denied["hookSpecificOutput"]["permissionDecisionReason"]
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "gh -R TagBube/api-github-test pr merge 999 --merge",
+        "gh pr -R o/r merge 999",
+        "GH_PAGER=cat gh pr merge 999",
+        "timeout 30 gh pr merge 999 --squash 2>&1",
+        "echo '== merge'; gh pr merge 999 || echo failed",
+        'bash -c "gh pr merge 1"',
+        "/usr/bin/gh pr merge 1",
+        "gh api --method=DELETE repos/o/r/git/refs/heads/nicht-vorhanden-test",
+        "gh api repos/o/r/git/refs/heads/x -X DELETE",
+        "gh api -X delete /repos/o/r/git/refs/heads/x",
+        "gh api -XDELETE repos/{owner}/{repo}/git/refs/heads/x 2>&1; echo $?",
+        "gh -R o/r api -X 'DELETE' repos/o/r/git/refs/heads/x",
+        "gh api --method PUT repos/o/r/branches/main/protection -F x=1",
+        "gh repo -R o/r delete --yes",
+    ],
+)
+def test_gh_violation_variants_from_realtest(command):
+    from saca.permissions import gh_violation
+
+    assert gh_violation(command) is not None, command
+
+
+def test_gh_pr_body_mentioning_merge_is_allowed():
+    from saca.permissions import gh_violation
+
+    assert gh_violation("gh pr create --title x --body 'ready to merge'") is None

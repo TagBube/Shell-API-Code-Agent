@@ -14,7 +14,6 @@ from typing import Any
 from .agent import Event, Notice, SessionInfo, SessionStart, TextDelta, ToolCall, TurnEnd
 from .auth import Credentials
 from .costs import ModelUsageRow
-from .permissions import pre_tool_use_hook
 
 DEMO_CREDENTIALS = Credentials("sk-ant-demo-" + "x" * 30, "demo")
 COST_PER_TURN = 0.45  # large on purpose, so the budget bar and warnings show up quickly
@@ -120,7 +119,7 @@ class DemoBackend:
             async for e in self._say("Ich versuche, die Änderungen zu pushen."):
                 yield e
             yield ToolCall("demo-push", "Bash", "git push origin main")
-            verdict = await pre_tool_use_hook(
+            verdict = await self._permissions.pre_tool_use(
                 {"tool_name": "Bash", "tool_input": {"command": "git push origin main"}}, "t", None
             )
             reason = verdict["hookSpecificOutput"]["permissionDecisionReason"]

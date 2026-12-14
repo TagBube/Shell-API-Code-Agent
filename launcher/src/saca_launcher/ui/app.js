@@ -378,6 +378,14 @@ window.sacaEvent = (name, payload) => {
     $("#btn-update-install").disabled = false;
     $("#update-status").textContent = "Update fehlgeschlagen.";
     toast(payload.error, "err");
+  } else if (name === "github_done") {
+    if (payload.ok) {
+      applyState(payload);
+      toast(`GitHub verbunden als ${payload.settings.github_login}.`);
+    } else {
+      toast(payload.error, "err");
+      renderGithub();
+    }
   } else if (name === "setup_log") {
     appendLog(payload.line);
   } else if (name === "setup_done") {
@@ -464,6 +472,9 @@ function renderSettings() {
   const model = $("#set-model");
   model.innerHTML = S.state.models.map((m) => `<option value="${m}" ${m === st.model ? "selected" : ""}>${m}</option>`).join("");
   $("#set-budget").value = st.budget;
+  $("#set-autonomous").checked = !!st.autonomous;
+  $("#set-domains").value = st.allowed_domains || "";
+  renderGithub();
   $("#set-font").value = st.font_size;
   $("#font-label").textContent = `${st.font_size} px`;
   const distro = $("#set-distro");
@@ -492,6 +503,68 @@ function renderSettings() {
   });
 }
 
+async function renderGithub() {
+  const st = S.state.settings;
+  const status = await api().github_status();
+  const connected = status.connected;
+  $("#gh-title").textContent = connected ? `Verbunden als ${st.github_login || "?"}` : "Nicht verbunden";
+  const scope = st.github_kind === "cli"
+    ? "CLI-Login, gilt für alle deine Repositories"
+    : "eigenes Token";
+  $("#gh-meta").textContent = connected
+    ? `${scope} · Zugang für den Agenten ist ${st.github ? "an" : "aus"}`
+    : (status.cli ? "GitHub-CLI gefunden" : "GitHub-CLI nicht gefunden: Token eingeben oder gh installieren");
+  $("#gh-row").classList.toggle("active", connected && !!st.github);
+  $("#btn-gh-disconnect").classList.toggle("hidden", !connected);
+  $("#btn-gh-cli").disabled = !status.cli;
+  $("#btn-gh-login").disabled = !status.cli;
+  const sw = $("#set-github");
+  sw.checked = connected && !!st.github;
+  sw.disabled = !connected;
+}
+
+async function githubFromCli() {
+  const res = await api().github_from_cli();
+  if (!res.ok) { toast(res.error, "err"); return; }
+  applyState(res);
+  toast(`GitHub verbunden als ${res.settings.github_login}.`);
+}
+
+async function githubLogin() {
+  const res = await api().github_cli_login();
+  if (!res.ok) { toast(res.error, "err"); return; }
+  if (res.done) {
+    applyState(res);
+    toast(`GitHub verbunden als ${res.settings.github_login}.`);
+    return;
+  }
+  $("#gh-meta").textContent = "Warte auf die Anmeldung im Konsolenfenster …";
+  toast("Anmeldung im neuen Fenster abschließen. Die Verbindung wird danach automatisch übernommen.");
+}
+
+async function githubToken() {
+  await dialog({
+    title: "GitHub-Token eingeben",
+    body: `<div class="field"><label>Token (github_pat_… oder ghp_…)</label><div class="eye"><input id="dlg-gh" type="password" placeholder="github_pat_…" autocomplete="off" spellcheck="false"><button class="iconbtn" id="dlg-eye" type="button">${icon("eye")}</button></div></div>
+      <p class="hint">Empfohlen: fein granuliertes Token, nur ausgewählte Repositories, Rechte „Contents“ und „Pull requests“ (lesen und schreiben). Es wird im Windows-Anmeldeinformationsspeicher abgelegt.</p><div class="err" id="dlg-err"></div>`,
+    actions: [
+      { label: "Abbrechen", value: false },
+      { label: "Speichern", kind: "primary", value: true, onClick: async () => {
+        const res = await api().github_set_token($("#dlg-gh").value);
+        $("#dlg-gh").value = "";
+        if (!res.ok) { $("#dlg-err").textContent = res.error; return false; }
+        applyState(res);
+        toast(`GitHub verbunden als ${res.settings.github_login}.`);
+      } },
+    ],
+  });
+}
+
+async function githubDisconnect() {
+  const ok = await confirmDialog("GitHub trennen?", "Das Token wird aus dem Windows-Anmeldeinformationsspeicher gelöscht. Widerrufen kannst du es auf GitHub unter Settings › Developer settings.", "Trennen");
+  if (ok) applyState(await api().github_disconnect());
+}
+
 async function addKey() {
   await dialog({
     title: "API-Schlüssel hinzufügen",
@@ -514,6 +587,13 @@ async function addKey() {
 function bindSettings() {
   $("#set-model").onchange = (e) => saveSettings({ model: e.target.value });
   $("#set-budget").onchange = (e) => saveSettings({ budget: e.target.value });
+  $("#set-autonomous").onchange = (e) => saveSettings({ autonomous: e.target.checked });
+  $("#set-domains").onchange = (e) => saveSettings({ allowed_domains: e.target.value });
+  $("#set-github").onchange = (e) => saveSettings({ github: e.target.checked });
+  $("#btn-gh-cli").onclick = githubFromCli;
+  $("#btn-gh-login").onclick = githubLogin;
+  $("#btn-gh-token").onclick = githubToken;
+  $("#btn-gh-disconnect").onclick = githubDisconnect;
   $("#set-font").oninput = (e) => {
     $("#font-label").textContent = `${e.target.value} px`;
     S.sessions.forEach((s) => { s.term.options.fontSize = Number(e.target.value); fitSession(s); });
@@ -531,7 +611,7 @@ function bindSettings() {
     if (link) { e.preventDefault(); api().open_url(link.dataset.url); }
   });
   document.body.addEventListener("click", (e) => {
-    if (e.target.closest("#dlg-eye")) { const f = $("#dlg-key"); f.type = f.type === "password" ? "text" : "password"; }
+    if (e.target.closest("#dlg-eye")) { const f = e.target.closest(".eye").querySelector("input"); f.type = f.type === "password" ? "text" : "password"; }
   });
 }
 

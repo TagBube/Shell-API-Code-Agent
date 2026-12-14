@@ -1,13 +1,16 @@
 """Permission layer (Projektauftrag 3.3): can_use_tool, AskUserQuestion, push hook, trust prompt.
 
 Real security boundary is the sandbox (shell commands) plus the path guard below (file tools).
-The git-push hook is only a convenience guard.
+The git-push hook is only a convenience guard. Optional switches: autonomous mode (3.3a) and
+GitHub access (3.3b, push allowed with guard rails).
 """
 
 from __future__ import annotations
 
+import contextlib
 import re
 import shlex
+import subprocess
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -17,8 +20,13 @@ from .agent import summarize_tool_input
 
 # Tools that only read; inside the project folder they run without asking.
 READ_TOOLS = frozenset({"Read", "Glob", "Grep", "LS", "NotebookRead"})
+# Tools that change files; "allow for this session" covers the whole group.
+EDIT_TOOLS = frozenset({"Edit", "MultiEdit", "Write", "NotebookEdit"})
+EDIT_GROUP = "Dateien ändern"
 # Tools whose arguments contain file paths we can check against the project folder.
 PATH_KEYS = ("file_path", "path", "notebook_path")
+# Tools that still ask in autonomous mode: they reach the network outside the sandbox.
+ALWAYS_ASK_TOOLS = frozenset({"WebFetch"})
 
 Choice = Literal["once", "session", "deny"]
 
@@ -36,6 +44,7 @@ class PermissionRequest:
     detail: str = ""
     outside_path: str | None = None  # set when a file tool targets a path outside the project
     offer_session: bool = True
+    session_scope: str = ""  # what "allow for this session" would cover, shown in the prompt
 
 
 class Prompter(Protocol):
@@ -46,20 +55,98 @@ class Prompter(Protocol):
         ...
 
 
-# ---------------------------------------------------------------- git push guard
+# ---------------------------------------------------------------- shell command parsing
 
 _SPLIT_RE = re.compile(r"[;&|\n]+")
 _GIT_PUSH_NESTED_RE = re.compile(r"\bgit\b.*\bpush\b")
 _GIT_OPTS_WITH_ARG = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path"}
+_ENV_ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+# Commands whose meaning depends on the second word (`git status` vs. `git reset`).
+_TWO_WORD_COMMANDS = frozenset(
+    {
+        "git", "gh", "npm", "pnpm", "yarn", "pip", "pip3", "uv", "poetry", "cargo", "go",
+        "docker", "make", "apt", "brew", "dotnet",
+    }
+)  # fmt: skip
+_PYTHON_COMMANDS = frozenset({"python", "python3"})
+# Commands that run arbitrary other commands: never remembered by prefix.
+_WRAPPER_COMMANDS = frozenset(
+    {"bash", "sh", "zsh", "dash", "eval", "exec", "xargs", "env", "sudo", "nohup", "timeout"}
+)
+_SUBSTITUTION_RE = re.compile(r"\$\(|`|<\(|>\(")
 
 
-def _segment_is_git_push(tokens: list[str]) -> bool:
+def _segments(command: str) -> list[str]:
+    return [seg.strip() for seg in _SPLIT_RE.split(command) if seg.strip()]
+
+
+def command_prefix(segment: str) -> str | None:
+    """Prefix used to remember a shell command for the session, or None if it cannot be
+    remembered safely (unparsable, wrapper like `bash -c`, command substitution)."""
+    if _SUBSTITUTION_RE.search(segment):
+        return None
+    try:
+        tokens = shlex.split(segment)
+    except ValueError:
+        return None
+    while tokens and _ENV_ASSIGN_RE.match(tokens[0]):
+        tokens = tokens[1:]  # FOO=1 pytest -> pytest
+    if not tokens:
+        return None
+    head = tokens[0]
+    if Path(head).name in _WRAPPER_COMMANDS:
+        return None
+    if head in _PYTHON_COMMANDS and len(tokens) >= 3 and tokens[1] == "-m":
+        return " ".join(tokens[:3])
+    if head in _TWO_WORD_COMMANDS and len(tokens) >= 2 and not tokens[1].startswith("-"):
+        return " ".join(tokens[:2])
+    return head
+
+
+def command_prefixes(command: str) -> list[str] | None:
+    """Prefixes of every part of a command line, or None if any part cannot be remembered."""
+    segments = _segments(command)
+    if not segments:
+        return None
+    prefixes: list[str] = []
+    for segment in segments:
+        prefix = command_prefix(segment)
+        if prefix is None:
+            return None
+        if prefix not in prefixes:
+            prefixes.append(prefix)
+    return prefixes
+
+
+# ---------------------------------------------------------------- git push guard
+
+PROTECTED_BRANCHES = frozenset({"main", "master"})
+_FORBIDDEN_PUSH_FLAGS = {
+    "--force": "Force-Push",
+    "--force-with-lease": "Force-Push",
+    "--force-if-includes": "Force-Push",
+    "--delete": "Löschen von Remote-Branches",
+    "--mirror": "Spiegeln aller Refs",
+    "--all": "Push aller Branches",
+    "--prune": "Löschen von Remote-Branches",
+}
+_PUSH_OPTS_WITH_ARG = {"-o", "--push-option", "--repo", "--receive-pack", "--exec"}
+
+
+def _push_args(tokens: list[str]) -> list[str] | None:
+    """Arguments after `push` if the tokens are a git push, else None."""
     if not tokens or tokens[0] != "git":
-        return False
+        return None
     i = 1
     while i < len(tokens) and tokens[i].startswith("-"):
         i += 2 if tokens[i] in _GIT_OPTS_WITH_ARG else 1
-    return i < len(tokens) and tokens[i] == "push"
+    if i < len(tokens) and tokens[i] == "push":
+        return tokens[i + 1 :]
+    return None
+
+
+def _segment_is_git_push(tokens: list[str]) -> bool:
+    return _push_args(tokens) is not None
 
 
 def is_git_push(command: str) -> bool:
@@ -80,24 +167,161 @@ def is_git_push(command: str) -> bool:
     return False
 
 
+def _strip_heads(ref: str) -> str:
+    return ref.removeprefix("refs/heads/")
+
+
+def _push_args_violation(args: list[str], current_branch: str | None) -> str | None:
+    positional: list[str] = []
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if arg == "--":
+            positional.extend(args[i + 1 :])
+            break
+        if arg.startswith("--"):
+            name = arg.split("=", 1)[0]
+            if name in _FORBIDDEN_PUSH_FLAGS:
+                return _FORBIDDEN_PUSH_FLAGS[name]
+            i += 2 if name in _PUSH_OPTS_WITH_ARG and "=" not in arg else 1
+            continue
+        if arg.startswith("-") and len(arg) > 1:
+            letters = arg[1:]
+            if "f" in letters:
+                return "Force-Push"
+            if "d" in letters:
+                return "Löschen von Remote-Branches"
+            i += 2 if arg in _PUSH_OPTS_WITH_ARG else 1
+            continue
+        positional.append(arg)
+        i += 1
+    refspecs = positional[1:]  # first positional is the remote
+    if not refspecs:
+        if current_branch is None:
+            return "Ziel-Branch nicht ermittelbar (bitte Branch angeben: git push origin <branch>)"
+        refspecs = [current_branch]
+    for spec in refspecs:
+        if spec.startswith("+"):
+            return "Force-Push"
+        if spec.startswith(":"):
+            return "Löschen von Remote-Branches"
+        src, _, dst = spec.partition(":")
+        target = _strip_heads(dst or src)
+        if target == "HEAD":
+            target = current_branch or ""
+            if not target:
+                return "Ziel-Branch nicht ermittelbar (bitte Branch angeben)"
+        if target in PROTECTED_BRANCHES:
+            return f"direkter Push auf {target}"
+    return None
+
+
+def push_violation(command: str, current_branch: str | None) -> str | None:
+    """Why a command line breaks the push guard rails (3.3b), or None if it is allowed.
+    Pushes hidden in nested shells are refused because their target cannot be checked."""
+    for segment in _SPLIT_RE.split(command):
+        try:
+            tokens = shlex.split(segment)
+        except ValueError:
+            if _GIT_PUSH_NESTED_RE.search(segment):
+                return "nicht prüfbarer Push-Befehl"
+            continue
+        args = _push_args(tokens)
+        if args is not None:
+            reason = _push_args_violation(args, current_branch)
+            if reason:
+                return reason
+        elif any(" " in t and _GIT_PUSH_NESTED_RE.search(t) for t in tokens[1:]):
+            return "verschachtelter Push (z. B. in bash -c) ist nicht prüfbar"
+    return None
+
+
+# GitHub CLI guard rails. Deliberately text based (not token based): realtest 14.12.2026 showed
+# that forms like `gh -R o/r pr merge`, `GH_PAGER=cat gh ...` or `timeout 30 gh ...` slipped
+# through a token parser. Matching the text also catches `bash -c "gh pr merge"`; a false alarm
+# (e.g. the words inside an echo) is the safe side.
+_GH_RE = re.compile(r"(?:^|[\s/'\"(=])gh\s")
+_GH_PR_MERGE_RE = re.compile(r"\bpr\s+(?:(?:-R|--repo)[\s=]\S+\s+)?merge\b")
+_GH_REPO_DELETE_RE = re.compile(r"\brepo\s+(?:(?:-R|--repo)[\s=]\S+\s+)?delete\b")
+_GH_API_RE = re.compile(r"\bapi\b")
+_GH_WRITE_METHOD_RE = re.compile(
+    r"(?:-X\s*|--method[=\s]+)['\"]?(DELETE|PATCH|PUT|POST)\b", re.IGNORECASE
+)
+_GH_FIELD_RE = re.compile(r"(?:^|\s)(?:-f|-F|--field|--raw-field|--input)(?:[\s=]|$)")
+_PROTECTED_REF_RE = re.compile(r"refs/heads/(main|master)\b")
+
+
+def gh_violation(command: str) -> str | None:
+    """GitHub CLI calls that would get around the push guard rails (3.3b): merging pull
+    requests, deleting repositories, deleting or moving branches and changing branch protection
+    through the API. Best effort, like the push guard."""
+    for segment in [command, *_SPLIT_RE.split(command)]:
+        text = " " + segment.strip()
+        if not _GH_RE.search(text):
+            continue
+        after = text[_GH_RE.search(text).end() :]
+        if _GH_PR_MERGE_RE.search(after):
+            return "Mergen von Pull Requests (das entscheidet der Mensch)"
+        if _GH_REPO_DELETE_RE.search(after):
+            return "Löschen eines Repositories"
+        if not _GH_API_RE.search(after):
+            continue
+        found = _GH_WRITE_METHOD_RE.search(after)
+        method = found.group(1).upper() if found else ""
+        if not method and _GH_FIELD_RE.search(after):
+            method = "POST"
+        if "/protection" in after and method:
+            return "Ändern des Branch-Schutzes"
+        if "git/refs" in after:
+            if method in ("DELETE", "PATCH"):
+                return "Ändern oder Löschen von Branches über die API"
+            if method in ("POST", "PUT") and _PROTECTED_REF_RE.search(after):
+                return "Anlegen von main/master über die API"
+    return None
+
+
+def current_git_branch(folder: Path) -> str | None:
+    try:
+        out = subprocess.run(
+            ["git", "-C", str(folder), "rev-parse", "--abbrev-ref", "HEAD"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    branch = out.stdout.strip()
+    return branch if out.returncode == 0 and branch and branch != "HEAD" else None
+
+
+def _deny(reason: str) -> dict[str, Any]:
+    return {
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": reason,
+        }
+    }
+
+
+PUSH_BLOCKED = (
+    "git push ist gesperrt, weil der GitHub-Zugang ausgeschaltet ist. "
+    "Bitte den Push selbst im Terminal ausführen oder den GitHub-Zugang in den Einstellungen "
+    "einschalten."
+)
+
+
 async def pre_tool_use_hook(
     input_data: dict[str, Any], tool_use_id: str | None, context: Any
 ) -> dict[str, Any]:
-    """PreToolUse hook: block `git push`. It is also registered for every tool because the
-    Python SDK needs a PreToolUse hook to keep the stream open for can_use_tool."""
+    """PreToolUse hook without GitHub access: block `git push`. It is also registered for every
+    tool because the Python SDK needs a PreToolUse hook to keep the stream open for
+    can_use_tool."""
     if input_data.get("tool_name") == "Bash":
         command = str((input_data.get("tool_input") or {}).get("command", ""))
         if is_git_push(command):
-            return {
-                "hookSpecificOutput": {
-                    "hookEventName": "PreToolUse",
-                    "permissionDecision": "deny",
-                    "permissionDecisionReason": (
-                        "git push ist in dieser Anwendung gesperrt. "
-                        "Bitte den Push selbst im Terminal ausführen."
-                    ),
-                }
-            }
+            return _deny(PUSH_BLOCKED)
     return {}
 
 
@@ -170,16 +394,34 @@ class PermissionManager:
     prompter: Prompter
     _session_allowed: set[str] = field(default_factory=set)
     on_interrupt: Callable[[], Awaitable[None]] | None = None
+    autonomous: bool = False  # 3.3a: no questions inside the project, sandbox stays on
+    github: bool = False  # 3.3b: git push allowed, within the guard rails
+    branch_of: Callable[[Path], str | None] = current_git_branch
 
     def clear_session(self) -> None:
         self._session_allowed.clear()
 
     @staticmethod
-    def _key(tool: str, tool_input: dict[str, Any]) -> str:
-        # Bash: remember the exact command only, never "all shell commands".
+    def _keys(tool: str, tool_input: dict[str, Any]) -> list[str] | None:
+        """Keys a session approval stores (all must be approved to skip the question).
+        None means: this call can never be remembered."""
         if tool == "Bash":
-            return f"Bash:{tool_input.get('command', '')}"
-        return tool
+            prefixes = command_prefixes(str(tool_input.get("command", "")))
+            return None if prefixes is None else [f"Bash:{p}" for p in prefixes]
+        if tool in EDIT_TOOLS:
+            return [EDIT_GROUP]
+        if tool == "WebFetch":
+            host = re.sub(r"^[a-z]+://", "", str(tool_input.get("url", ""))).split("/")[0]
+            return [f"WebFetch:{host.lower()}"] if host else None
+        return [tool]
+
+    @staticmethod
+    def _scope_text(tool: str, keys: list[str]) -> str:
+        if tool == "Bash":
+            return "alle Befehle mit " + ", ".join(k.removeprefix("Bash:") for k in keys)
+        if tool == "WebFetch":
+            return keys[0].removeprefix("WebFetch:")
+        return keys[0]
 
     async def can_use_tool(self, tool: str, tool_input: dict[str, Any], context: Any) -> Any:
         from claude_agent_sdk import PermissionResultAllow, PermissionResultDeny
@@ -195,27 +437,62 @@ class PermissionManager:
         outside = outside_project_path(tool, tool_input, self.root)
         if tool in READ_TOOLS and outside is None:
             return PermissionResultAllow()
+        # Autonomous: everything inside the project runs; shell commands stay sandboxed.
+        if self.autonomous and outside is None and tool not in ALWAYS_ASK_TOOLS:
+            return PermissionResultAllow()
 
-        key = self._key(tool, tool_input)
+        keys = self._keys(tool, tool_input)
         # Outside the project: always ask, never remember.
-        if outside is None and key in self._session_allowed:
+        if outside is None and keys and all(k in self._session_allowed for k in keys):
             return PermissionResultAllow()
 
         summary, detail = describe_request(tool, tool_input)
+        offer = outside is None and keys is not None
         decision = await self.prompter.decide(
-            PermissionRequest(tool, summary, detail, outside, offer_session=outside is None)
+            PermissionRequest(
+                tool,
+                summary,
+                detail,
+                outside,
+                offer_session=offer,
+                session_scope=self._scope_text(tool, keys) if offer and keys else "",
+            )
         )
         if decision.choice == "deny":
             reason = decision.reason or "Vom Nutzer abgelehnt."
             return PermissionResultDeny(message=f"Abgelehnt: {reason}")
-        if decision.choice == "session" and outside is None:
-            self._session_allowed.add(key)
+        if decision.choice == "session" and offer and keys:
+            self._session_allowed.update(keys)
         return PermissionResultAllow()
+
+    async def pre_tool_use(
+        self, input_data: dict[str, Any], tool_use_id: str | None, context: Any
+    ) -> dict[str, Any]:
+        """PreToolUse hook: without GitHub access block every push, with it only the pushes
+        that break the guard rails (no force, no deleting, not to main/master)."""
+        if not self.github:
+            return await pre_tool_use_hook(input_data, tool_use_id, context)
+        if input_data.get("tool_name") == "Bash":
+            command = str((input_data.get("tool_input") or {}).get("command", ""))
+            if is_git_push(command):
+                reason = push_violation(command, self.branch_of(self.root))
+                if reason:
+                    return _deny(
+                        f"Push abgelehnt: {reason}. Erlaubt sind Pushes auf Feature-Branches "
+                        "ohne Force; main/master nur über einen Pull Request."
+                    )
+            reason = gh_violation(command)
+            if reason:
+                return _deny(
+                    f"GitHub-Befehl abgelehnt: {reason}. Branches, Branch-Schutz, Merges und "
+                    "Repositories verwaltet der Nutzer selbst."
+                )
+        return {}
 
     def hooks(self) -> dict[str, list[Any]]:
         from claude_agent_sdk import HookMatcher
 
-        return {"PreToolUse": [HookMatcher(matcher=None, hooks=[pre_tool_use_hook])]}
+        return {"PreToolUse": [HookMatcher(matcher=None, hooks=[self.pre_tool_use])]}
 
 
 # ---------------------------------------------------------------- terminal prompter
@@ -229,16 +506,20 @@ class TerminalPrompter:
 
         self._ui = ui
         self._session = PromptSession()
+        self.keys: Any = None  # InterruptKeys of the running turn: paused while asking
 
     async def _line(self, label: str) -> str | None:
+        paused = self.keys.paused() if self.keys is not None else contextlib.nullcontext()
         try:
-            return (await self._session.prompt_async(label)).strip()
+            with paused:
+                return (await self._session.prompt_async(label)).strip()
         except (EOFError, KeyboardInterrupt):
             return None
 
     async def decide(self, request: PermissionRequest) -> Decision:
         self._ui.permission_request(request)
-        offer = "  [s] Sitzung" if request.offer_session else ""
+        scope = f" ({request.session_scope})" if request.session_scope else ""
+        offer = f"  [s] Sitzung{scope}" if request.offer_session else ""
         self._ui.notice(f"[j] einmal{offer}  [n] ablehnen (n <Grund>)")
         while True:
             raw = await self._line("  ? ")

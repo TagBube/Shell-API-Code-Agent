@@ -78,3 +78,32 @@ def test_ask_for_key_without_terminal_does_not_prompt(monkeypatch):
         "getpass.getpass", lambda *a, **k: pytest.fail("getpass must not be called without a tty")
     )
     assert auth.ask_for_key() is None
+
+
+def test_agent_env_blanks_github_tokens_without_access():
+    env = auth.agent_env(auth.Credentials(KEY, "env"))
+    assert env["GH_TOKEN"] == "" and env["GITHUB_TOKEN"] == ""
+    assert "GIT_CONFIG_COUNT" not in env
+
+
+def test_agent_env_with_github_token_and_pip_cache():
+    token = "ghp_" + "b" * 36
+    env = auth.agent_env(auth.Credentials(KEY, "env"), github_token=token, pip_cache="/c/pip")
+    assert env["GH_TOKEN"] == token
+    assert env["GIT_CONFIG_COUNT"] == "1"
+    assert env["GIT_TERMINAL_PROMPT"] == "0"
+    assert env["PIP_CACHE_DIR"] == "/c/pip"
+
+
+def test_redact_removes_github_tokens():
+    for token in ("ghp_" + "c" * 36, "github_pat_" + "d" * 40, "gho_" + "e" * 36):
+        assert token not in auth.redact(f"push failed: {token}")
+
+
+def test_agent_env_sets_git_identity():
+    env = auth.agent_env(
+        auth.Credentials(KEY, "env"), git_identity=("octo", "7+octo@users.noreply.github.com")
+    )
+    assert env["GIT_AUTHOR_NAME"] == env["GIT_COMMITTER_NAME"] == "octo"
+    assert env["GIT_AUTHOR_EMAIL"] == "7+octo@users.noreply.github.com"
+    assert "GIT_AUTHOR_NAME" not in auth.agent_env(auth.Credentials(KEY, "env"))

@@ -107,10 +107,53 @@ async def status(ctx: CommandContext, args: str) -> bool:
             ("Modell", s.model),
             ("Anmeldung", login),
             ("Sandbox", "an, strikt (failIfUnavailable)" if not ctx.demo else "Demo: aus"),
+            ("Freigaben", _mode_text(ctx)),
+            ("GitHub", _github_text(ctx)),
             ("Budget", f"{format_usd(costs.spent)} von {format_usd(costs.limit_usd)}"),
             ("Sitzung", s.session_id or "—"),
         ]
     )
+    return False
+
+
+def _mode_text(ctx: CommandContext) -> str:
+    if ctx.permissions is not None and ctx.permissions.autonomous:
+        return "Autonom (keine Rückfragen im Projektordner, Sandbox aktiv)"
+    return "Nachfragen"
+
+
+def _github_text(ctx: CommandContext) -> str:
+    if ctx.permissions is not None and ctx.permissions.github:
+        return "an (Push auf Feature-Branches, kein Force, nicht auf main)"
+    return "aus (git push gesperrt)"
+
+
+_ON = frozenset({"an", "ein", "on", "1", "ja"})
+_OFF = frozenset({"aus", "off", "0", "nein"})
+
+
+@command("autonom", "Ohne Rückfragen arbeiten (Sandbox bleibt aktiv)", "[an|aus]")
+async def autonom(ctx: CommandContext, args: str) -> bool:
+    if ctx.permissions is None:
+        ctx.ui.error("/autonom ist hier nicht verfügbar.")
+        return False
+    wanted = args.strip().lower()
+    if not wanted:
+        ctx.ui.notice(f"Freigaben: {_mode_text(ctx)}. Umschalten mit /autonom an|aus.")
+        return False
+    if wanted not in _ON | _OFF:
+        ctx.ui.error("Bitte /autonom an oder /autonom aus.")
+        return False
+    enabled = wanted in _ON
+    ctx.permissions.autonomous = enabled
+    await ctx.session.set_autonomous(enabled)
+    if enabled:
+        ctx.ui.notice(
+            "Autonom: Shell-Befehle und Dateiänderungen im Projektordner laufen ohne Rückfrage. "
+            "Pfade außerhalb und Webabrufe fragen weiter."
+        )
+    else:
+        ctx.ui.notice("Nachfragen: Shell-Befehle und Dateiänderungen werden wieder bestätigt.")
     return False
 
 

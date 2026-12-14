@@ -11,9 +11,21 @@ from . import __version__
 from .agent import SdkBackend, Session
 from .auth import AuthError, keyring_set, resolve_credentials
 from .commands import CommandContext
-from .config import ConfigError, Store, start_budget, start_model
+from .config import (
+    ConfigError,
+    Store,
+    allowed_domains,
+    git_identity,
+    github_token,
+    has_git_identity,
+    pip_cache_dir,
+    start_autonomous,
+    start_budget,
+    start_model,
+)
 from .costs import CostTracker
 from .demo import DEMO_CREDENTIALS, DemoBackend, demo_sessions
+from .keyboard import InterruptKeys
 from .permissions import PermissionManager, TerminalPrompter, project_files_of_interest
 from .repl import run_repl
 from .sandbox import missing_sandbox_tools
@@ -105,14 +117,37 @@ def _run(target: str | None, store: Store) -> int:
         ui.notice("Installation (Ubuntu/Debian): sudo apt-get install bubblewrap socat")
         return 1
 
-    permissions = PermissionManager(folder, TerminalPrompter(ui))
+    token = github_token()
+    autonomous = start_autonomous()
+    keys = InterruptKeys()
+    prompter = TerminalPrompter(ui)
+    prompter.keys = keys
+    permissions = PermissionManager(
+        folder, prompter, autonomous=autonomous, github=token is not None
+    )
     model = start_model()
     backend = SdkBackend(
-        credentials, folder, model, load_project_settings=trusted, permissions=permissions
+        credentials,
+        folder,
+        model,
+        load_project_settings=trusted,
+        permissions=permissions,
+        autonomous=autonomous,
+        github_token=token,
+        allowed_domains=allowed_domains(github=token is not None),
+        pip_cache=pip_cache_dir(),
+        # GitHub access without an own git identity: commit as the GitHub account (noreply).
+        git_identity=git_identity() if token is not None and not has_git_identity() else None,
     )
     session = Session(backend, credentials, model, CostTracker(start_budget()))
-    ctx = CommandContext(session, ui, folder, credentials.source, trusted, permissions=permissions)
+    ctx = CommandContext(
+        session, ui, folder, credentials.source, trusted, permissions=permissions, keys=keys
+    )
     ui.banner(folder, model, credentials.source, trusted)
+    if autonomous:
+        ui.notice("Modus Autonom: keine Rückfragen im Projektordner (/autonom aus schaltet ab).")
+    if token is not None:
+        ui.notice("GitHub-Zugang an: Push auf Feature-Branches erlaubt, nicht auf main.")
     return asyncio.run(run_repl(ctx))
 
 
@@ -120,7 +155,10 @@ def _run_demo() -> int:
     """Scripted session: real interface and permission prompts, no API key, no network."""
     ui = Ui()
     folder = Path.cwd()
-    permissions = PermissionManager(folder, TerminalPrompter(ui))
+    keys = InterruptKeys()
+    prompter = TerminalPrompter(ui)
+    prompter.keys = keys
+    permissions = PermissionManager(folder, prompter)
     model = start_model()
     backend = DemoBackend(permissions, model)
     session = Session(backend, DEMO_CREDENTIALS, model, CostTracker(start_budget()))
@@ -133,6 +171,7 @@ def _run_demo() -> int:
         permissions=permissions,
         demo=True,
         list_sessions=demo_sessions,
+        keys=keys,
     )
     ui.banner(folder, model, "demo", True, demo=True)
     return asyncio.run(run_repl(ctx))

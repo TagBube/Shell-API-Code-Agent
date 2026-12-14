@@ -18,7 +18,18 @@ from typing import Any
 
 CREATE_NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 SACA_VENV = "$HOME/.local/share/saca/venv"
-SESSION_ENV_NAMES = ("ANTHROPIC_API_KEY", "SACA_MODEL", "SACA_BUDGET_USD")
+SESSION_ENV_NAMES = (
+    "ANTHROPIC_API_KEY",
+    "SACA_MODEL",
+    "SACA_BUDGET_USD",
+    "SACA_AUTONOMOUS",
+    "SACA_GITHUB",
+    "SACA_ALLOWED_DOMAINS",
+    "GH_TOKEN",
+    "GITHUB_TOKEN",
+    "SACA_GIT_NAME",
+    "SACA_GIT_EMAIL",
+)
 _IGNORED_DISTROS = ("docker-desktop", "rancher-desktop")
 
 
@@ -172,6 +183,12 @@ else
   echo "bwrap_ok=0"
 fi
 if command -v socat >/dev/null 2>&1; then echo "socat=1"; else echo "socat=0"; fi
+if command -v git >/dev/null 2>&1; then echo "git=1"; else echo "git=0"; fi
+T=""
+command -v curl >/dev/null 2>&1 || T="$T curl"
+command -v gh >/dev/null 2>&1 || T="$T gh"
+python3 -c 'import tkinter' 2>/dev/null || T="$T python3-tk"
+echo "tools_missing=$T"
 if command -v apt-get >/dev/null 2>&1; then echo "apt=1"; else echo "apt=0"; fi
 S="$HOME/.local/share/saca/venv/bin/saca"
 if [ -x "$S" ]; then echo "saca=$("$S" version 2>/dev/null)"; else echo "saca="; fi
@@ -204,6 +221,8 @@ def check_environment(distro: str) -> dict[str, Any]:
         "bwrap": r.get("bwrap") == "1" and r.get("bwrap_ok") == "1",
         "bwrap_installed": r.get("bwrap") == "1",
         "socat": r.get("socat") == "1",
+        "git": r.get("git") == "1",
+        "tools_missing": r.get("tools_missing", "").split(),
         "apt": r.get("apt") == "1",
         "saca": r.get("saca", ""),
     }
@@ -217,7 +236,11 @@ if ! command -v apt-get >/dev/null 2>&1; then
 fi
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y python3 python3-venv python3-pip bubblewrap socat
+apt-get install -y python3 python3-venv python3-pip bubblewrap socat git
+# Optional for the agent: Tk (importable for logic tests), curl, GitHub CLI for pull requests.
+# No xvfb: the sandbox blocks Unix sockets, so no X display works inside it (realtest 14.12.).
+apt-get install -y python3-tk curl || echo "Test-Werkzeuge fehlen (optional)."
+apt-get install -y gh || echo "GitHub-CLI (gh) nicht verfügbar (optional)."
 echo "Pakete installiert."
 """.strip()
 
@@ -265,10 +288,19 @@ def saca_argv(distro: str, wsl_cwd: str, extra_args: tuple[str, ...] = ()) -> li
 
 
 def session_env(
-    base: dict[str, str], key: str | None, model: str | None, budget: float | None
+    base: dict[str, str],
+    key: str | None,
+    model: str | None,
+    budget: float | None,
+    *,
+    autonomous: bool = False,
+    github_token: str | None = None,
+    allowed_domains: str = "",
+    git_identity: tuple[str, str] | None = None,
 ) -> dict[str, str]:
     """Environment for the terminal process. WSLENV forwards the names into the distro, so the
-    key exists only in this process and in the agent inside WSL, never in a file."""
+    key and the GitHub token exist only in this process and in the agent inside WSL, never in a
+    file. A GitHub token from the Windows environment is never forwarded on its own."""
     env = {k: v for k, v in base.items() if k not in SESSION_ENV_NAMES}
     forwarded = []
     if key:
@@ -280,6 +312,19 @@ def session_env(
     if budget:
         env["SACA_BUDGET_USD"] = str(budget)
         forwarded.append("SACA_BUDGET_USD")
+    if autonomous:
+        env["SACA_AUTONOMOUS"] = "1"
+        forwarded.append("SACA_AUTONOMOUS")
+    if github_token:
+        env["SACA_GITHUB"] = "1"
+        env["GH_TOKEN"] = github_token
+        forwarded += ["SACA_GITHUB", "GH_TOKEN"]
+    if allowed_domains:
+        env["SACA_ALLOWED_DOMAINS"] = allowed_domains
+        forwarded.append("SACA_ALLOWED_DOMAINS")
+    if git_identity:
+        env["SACA_GIT_NAME"], env["SACA_GIT_EMAIL"] = git_identity
+        forwarded += ["SACA_GIT_NAME", "SACA_GIT_EMAIL"]
     existing = [n for n in env.get("WSLENV", "").split(":") if n and n not in SESSION_ENV_NAMES]
     env["WSLENV"] = ":".join([*existing, *forwarded])
     return env

@@ -18,6 +18,16 @@ KEYRING_ACCOUNT = "anthropic-api-key"
 
 _KEY_RE = re.compile(r"^sk-ant-[A-Za-z0-9_\-]{20,}$")
 _KEY_ANYWHERE_RE = re.compile(r"sk-ant-[A-Za-z0-9_\-]{8,}")
+# GitHub tokens (classic, fine-grained, OAuth, app): never shown either (3.3b).
+_GITHUB_TOKEN_RE = re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})")
+
+# Variables that hand a GitHub token to tools. Blanked unless GitHub access is switched on.
+GITHUB_TOKEN_ENV = ("GH_TOKEN", "GITHUB_TOKEN")
+# git asks this helper for github.com credentials; it reads the token from the environment, so
+# the token is never written to a file.
+GIT_CREDENTIAL_HELPER = (
+    '!f() { test "$1" = get && echo username=x-access-token && echo "password=$GH_TOKEN"; }; f'
+)
 
 # Variables that change how the agent process authenticates or where the key is sent.
 # They are blanked for the agent process (Projektauftrag 3.1). ANTHROPIC_BASE_URL is an extra
@@ -60,7 +70,8 @@ def redact(text: str, key: str | None = None) -> str:
     """Remove the key (and anything key-shaped) from text before it is shown or stored."""
     if key:
         text = text.replace(key, mask(key))
-    return _KEY_ANYWHERE_RE.sub("sk-ant-…", text)
+    text = _KEY_ANYWHERE_RE.sub("sk-ant-…", text)
+    return _GITHUB_TOKEN_RE.sub("gh…", text)
 
 
 def keyring_get() -> str | None:
@@ -120,10 +131,32 @@ def resolve_credentials(
     return Credentials(entered, "prompt")
 
 
-def agent_env(credentials: Credentials) -> dict[str, str]:
-    """Environment overrides for the agent process: our key, login-changing variables blanked."""
+def agent_env(
+    credentials: Credentials,
+    *,
+    github_token: str | None = None,
+    pip_cache: str | None = None,
+    git_identity: tuple[str, str] | None = None,
+) -> dict[str, str]:
+    """Environment overrides for the agent process: our key, login-changing variables blanked.
+    A GitHub token is passed only when GitHub access is on (3.3b), otherwise blanked."""
     env = {name: "" for name in NEUTRALIZED_ENV}
     env["ANTHROPIC_API_KEY"] = credentials.key
+    for name in GITHUB_TOKEN_ENV:
+        env[name] = ""
+    if github_token:
+        env["GH_TOKEN"] = github_token
+        env["GIT_TERMINAL_PROMPT"] = "0"
+        env["GIT_CONFIG_COUNT"] = "1"
+        env["GIT_CONFIG_KEY_0"] = "credential.https://github.com.helper"
+        env["GIT_CONFIG_VALUE_0"] = GIT_CREDENTIAL_HELPER
+    if pip_cache:
+        env["PIP_CACHE_DIR"] = pip_cache
+    if git_identity:
+        # .git/config is read-only in the sandbox, so the identity comes via the environment.
+        name, email = git_identity
+        env["GIT_AUTHOR_NAME"] = env["GIT_COMMITTER_NAME"] = name
+        env["GIT_AUTHOR_EMAIL"] = env["GIT_COMMITTER_EMAIL"] = email
     return env
 
 

@@ -12,7 +12,7 @@ Shell API Code Agent ist ein Platzhalter für den Projektnamen. Er darf weder "C
 Eine eigene, quelloffene Terminal-Oberfläche für das Claude Agent SDK. Sie läuft über den API-Key der jeweiligen Person und fühlt sich in der Bedienung vertraut an:
 
 - Projektordner öffnen, `CLAUDE.md` und Dokumentation einlesen
-- interaktiv arbeiten, mit Rückfragen vor Änderungen
+- interaktiv arbeiten, mit Rückfragen vor Änderungen (abschaltbar, siehe 3.3a)
 - gestreamte Antworten und sichtbare Tool-Aufrufe
 - Kosten jederzeit im Blick <- Vielleicht sogar mit einem Limit Balken wie in der Claude app in den einstellungen
 
@@ -61,7 +61,22 @@ Quellen:
 - Rückfragen laufen über `can_use_tool`. Tools, die nachfragen sollen, dürfen **nicht** in `allowed_tools` stehen.
 - Auch die Rückfragen des Modells (`AskUserQuestion`) dort beantworten.
 - Auswahl bei Rückfragen: einmal erlauben, für diese Sitzung erlauben, ablehnen mit Begründung.
-- `git push` zusätzlich per `PreToolUse`-Hook abfangen. Das ist nur ein Komfortschutz, die eigentliche Grenze ist die Sandbox.
+- "Für diese Sitzung erlauben" gilt bei Shell-Befehlen für den Befehlsanfang (z. B. `pytest`, `python -m pytest`), nicht nur für den exakten Text. Verkettete Befehle brauchen eine Freigabe für jeden Teil, Befehle mit `$(…)` oder Backticks fragen immer. Datei-Tools (`Edit`, `MultiEdit`, `Write`, `NotebookEdit`) bilden eine gemeinsame Gruppe.
+- `git push` zusätzlich per `PreToolUse`-Hook abfangen. Das ist nur ein Komfortschutz, die eigentliche Grenze ist die Sandbox. Ausnahme: GitHub-Zugang (3.3b).
+
+### 3.3a Modus „Autonom“ (Schalter, Standard aus)
+Entscheidung vom 14.12.2026: Wer will, kann den Agenten ohne Rückfragen arbeiten lassen.
+- Schalter in den Einstellungen (Launcher) und per Umgebungsvariable `SACA_AUTONOMOUS=1`, zur Laufzeit mit `/autonom an|aus`.
+- Shell-Befehle laufen ohne Rückfrage, solange sie in der Sandbox laufen (`autoAllowBashIfSandboxed: true`). Datei-Tools im Projektordner laufen ohne Rückfrage, auch Anlegen und Löschen.
+- Bleibt immer: Sandbox (`failIfUnavailable`, kein `allowUnsandboxedCommands`), Rückfrage bei Datei-Tools außerhalb des Projektordners, Vertrauensabfrage, Budget. `bypassPermissions` wird weiterhin nicht verwendet.
+- Netz: Liste erlaubter Domains (`sandbox.network.allowedDomains`), Standard pip und npm, erweiterbar. Beschreibbarer pip-Cache unter `~/.cache/saca/pip`.
+- Das Modell bekommt per `system_prompt.append` einen kurzen Hinweis: Modell, Budget, Grenzen der Sandbox, nach Änderungen testen und Doku mitpflegen.
+
+### 3.3b GitHub-Zugang (Schalter, Standard aus)
+- Einstellungen: „GitHub verbinden“ über die GitHub-CLI (`gh auth login`). Empfohlen wird ein fein granulierter Token nur für ausgewählte Repos; gespeichert im Windows-Anmeldeinformationsspeicher wie die API-Keys.
+- Nur bei eingeschaltetem Schalter: Token als `GH_TOKEN` an den Agenten, `github.com` und `api.github.com` in der Netzliste, `git push` und `gh pr create` ohne Rückfrage.
+- Geländer per `PreToolUse`-Hook, auch mit Schalter: kein `push --force`/`--force-with-lease`, kein Löschen von Remote-Branches (`push --delete`, `:branch`), kein Push direkt auf `main`/`master`. Ebenso für die GitHub-CLI: kein `gh pr merge`, kein `gh repo delete`, keine Branch- oder Branch-Schutz-Änderungen über `gh api`.
+- Der Token erscheint nie in Logs, Fehlermeldungen oder Sitzungsdateien. `ANTHROPIC_API_KEY` bleibt in der Sandbox unsichtbar.
 - Sandbox aktivieren mit `failIfUnavailable: true` und `allowUnsandboxedCommands: false`. Prüfen, wie das Python-SDK diese Optionen durchreicht.
 - `ANTHROPIC_API_KEY` für Sandbox-Befehle ausblenden (`sandbox.credentials.envVars`, Modus `deny`). Testen, dass `env` im Agenten den Key nicht zeigt.
 - Die Sandbox deckt nur Shell-Befehle ab. Datei-Tools außerhalb des Projektordners müssen nachfragen oder blockiert werden.
@@ -78,6 +93,7 @@ Quellen:
 | `/status` | Ordner, Modell, Anmeldung, Budget | eigene Anzeige |
 | `/compact` | Kontext verdichten | Befehl ans SDK weiterreichen |
 | `/resume` | Sitzung fortsetzen | Option `resume` |
+| `/autonom` | Modus „Autonom“ an/aus (3.3a) | neue SDK-Sitzung mit fortgesetzter Unterhaltung |
 | `/exit` | beenden | |
 
 `Ctrl+C` bricht die laufende Antwort ab (`interrupt()`), ohne das Programm zu beenden.
@@ -99,6 +115,9 @@ Nach jedem Meilenstein anhalten, kurz berichten und auf Freigabe warten.
 | 3 | Rückfragen, Sandbox, Vertrauensabfrage | Sicherheitstests grün |
 | 4 | `/help`, `/model`, `/clear`, `/cost`, `/status`, Budget | alle Befehle getestet |
 | 5 | `/compact`, `/resume`, Feinschliff, README | frische Installation klappt nach README |
+| 6 | Freigaben nach Befehlsanfang, Modus „Autonom“, Hinweis ans Modell (3.3, 3.3a) | Tests grün, Realtest: Projekt ohne Rückfragen anlegen und testen |
+| 7 | Netzliste und pip-Cache (3.3a) | `pip install` im Agenten klappt im Realtest |
+| 8 | GitHub-Zugang mit Geländern (3.3b) | Push und PR aus dem Agenten im Realtest, Geländer-Tests grün |
 
 ## 5. Regeln fürs Repository
 

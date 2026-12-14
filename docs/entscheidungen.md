@@ -55,3 +55,58 @@ Schlicht und modern, in der Anmutung der Code-Ansicht der Claude-Desktop-App, ab
 - Neuer Befehl `/budget` (nicht im Auftrag, aber für das einstellbare Budget nötig). `demo` ist als Projektname reserviert.
 - `/compact` und `/resume` folgen in Meilenstein 5.
 - Mit echtem Key zu prüfen: ob `total_cost_usd` nach `resume` (Budgetänderung) bei 0 oder beim wiederhergestellten Wert beginnt. Wir gehen von 0 aus. Weicht es ab, zählt das Budget kurzzeitig falsch.
+
+## Realtest 14.12.2026 und Modus „Autonom“
+Erster Test mit echtem Key (Testprojekt angelegt, Bericht der Agent-Sitzung in `realtest.md` im lokalen Ordner, von Haiku verfasst, daher nur als Hinweis gewertet). Befunde:
+- Trotz „für diese Sitzung erlauben“ wurde ständig gefragt. Ursache: Bash-Freigaben galten nur für den exakten Befehlstext, Datei-Tools wurden einzeln gemerkt. Neu: Freigabe nach Befehlsanfang, Datei-Tools als Gruppe (Projektauftrag 3.3).
+- Der Agent konnte nicht selbst testen: Netz ohne Domainliste praktisch gesperrt, `~/.cache/pip` in der Sandbox nicht beschreibbar, `python3-tk` fehlt in der Distribution, `sudo` ist in der Sandbox gesperrt (gewollt).
+- Der Agent kannte Budget und Sandbox-Grenzen nicht, weil saca sie nicht mitteilt. Neu: Hinweis per `system_prompt.append`.
+- Gewollt und unverändert: `.claude/` in der Sandbox schreibgeschützt, Zugangsdaten (SSH, Cloud) versteckt, kein `sudo`.
+
+Entscheidung (Nutzer, 14.12.2026): Ziel ist ein Arbeiten ohne ständige Rückfragen, mit Tests, Doku und GitHub-Push durch den Agenten. Umsetzung als zwei Schalter, beide Standard aus: Modus „Autonom“ (Projektauftrag 3.3a) und GitHub-Zugang (3.3b). `bypassPermissions` bleibt ausgeschlossen, die Sandbox bleibt die Grenze. Push mit Geländern: kein Force-Push, kein Löschen von Remote-Branches, kein direkter Push auf `main`/`master`.
+
+Laut SDK-Doku nicht gesichert und im nächsten Realtest zu prüfen:
+- ~~Ob das Python-SDK `sandbox.credentials` und `sandbox.filesystem` durchreicht~~: geprüft am Code von `claude-agent-sdk` 0.2.193, der ganze `sandbox`-Block (auch `credentials`, `network`, `filesystem`) landet in `--settings`. Offen bleibt, ob die CLI ihn durchsetzt: Realtest Punkt 5 und 27 (`env` zeigt den Key nicht) sind Pflicht.
+- Wie eine Netzanfrage an eine nicht erlaubte Domain im Modus `default` behandelt wird (Weg über `can_use_tool` ist nicht dokumentiert).
+- Ob ein in einem Befehl gestarteter Server in späteren Befehlen erreichbar ist.
+
+## Umsetzung Meilensteine 6–8 (14.12.2026)
+- Sitzungsfreigabe bei Bash nach Befehlsanfang: erstes Wort, bei `git`, `npm`, `pip`, `uv`, `cargo`, `go`, `docker`, `make`, `gh` u. a. die ersten zwei Wörter, bei `python -m X` drei. Wrapper (`bash -c`, `sh`, `eval`, `exec`, `env`, `sudo`, `xargs`, `nohup`, `timeout`) und Befehlsersetzung werden nie gemerkt, weil sie beliebige Befehle verstecken können.
+- Eigene Umsetzung statt SDK-`updated_permissions` mit `destination="session"`: dessen Verhalten innerhalb eines Laufs ist nicht dokumentiert.
+- „Autonom“ erlaubt in `can_use_tool` alles im Projektordner außer `WebFetch` (läuft außerhalb der Sandbox, Datenabfluss möglich; Freigabe pro Host merkbar). Zusätzlich `autoAllowBashIfSandboxed: true`.
+- `/autonom` startet den SDK-Client neu (mit `resume`), weil Sandbox-Optionen nur beim Verbinden gelten.
+- GitHub-Token als `GH_TOKEN`, git-Anmeldung über `GIT_CONFIG_COUNT`/`credential.https://github.com.helper`, der das Token aus der Umgebung liest. So entsteht keine Datei mit dem Token. `GIT_TERMINAL_PROMPT=0`, damit git nie interaktiv fragt.
+- Push-Geländer prüfen den aktuellen Branch des Projektordners (`git rev-parse`), wenn kein Ziel angegeben ist. Ist er nicht ermittelbar, wird abgelehnt (fail closed). Wechselt der Agent im selben Befehl den Ordner, kann die Prüfung danebenliegen: daher der Hinweis auf Branch-Schutz bei GitHub.
+- Launcher: GitHub-Verbindung über `gh auth token` der Windows-CLI oder ein eingegebenes Token, Prüfung über `GET https://api.github.com/user`. `git` ist jetzt Pflichtpaket der Einrichtung (ohne git kann der Agent nicht committen), `python3-tk` und `gh` optional.
+
+## Zweiter Realtest-Bericht (14.12.2026, Agent mit Sonnet)
+- Rückfragen und Netz waren kein Thema mehr. Offen gemeldet:
+- Display: `tk.Tk()` erreicht `:0` nicht, weil die Sandbox ein eigenes Netz hat und Unix-Sockets unter Linux nicht freigegeben werden. **Entscheidung:** kein Zugriff auf das echte Display (`allowAllUnixSockets` würde auch Docker- oder SSH-Agent-Sockets öffnen). Stattdessen optional `xvfb` (virtuelles Display im selben Befehl) über den neuen Einrichtungsschritt „Werkzeuge für Tests“, Screenshots z. B. mit Pillow. Im Realtest prüfen.
+- `curl` fehlte in der Distribution: kommt mit demselben optionalen Schritt.
+- Kein Repository im Testordner: Der Agent soll `git init` selbst ausführen; ein GitHub-Repository legt er nur nach Rückfrage an.
+- Gewollt und unverändert: kein `sudo`; `.claude/settings.json`, `.claude/skills`, `.claude/hooks` sowie `.bashrc`, `.mcp.json`, `.vscode` sind für Sandbox-Befehle gesperrt bzw. Platzhalter. Sonst könnte ein Agent (etwa nach einer Prompt-Injection) dauerhafte Hooks oder Freigaben anlegen. Skills und Hooks legt die Person selbst an.
+
+## Dritter Realtest-Bericht (14.12.2026, 0.2.1)
+- Realtest Nr. 27 bestanden: `ANTHROPIC_API_KEY` ist in der Sandbox nicht sichtbar. Sichtbar waren `GH_TOKEN` (gewollt, mit GitHub-Zugang; hier das CLI-Token `gho_…` für alle Repos) und `CLAUDE_CODE_MESSAGING_TOKEN` (von der CLI selbst, Nachrichten zwischen Sitzungen). Neu: Letzterer per `deny` ausgeblendet; laut Doku ist die Anmeldung damit unter Linux/WSL2 optional.
+- Realtest Nr. 26 nicht bestanden: `example.com` antwortete trotz Netzliste mit 200. Laut Doku gehen unbekannte Hosts ohne `strictAllowlist` in den Freigabeablauf; im Modus „Autonom“ hat unsere Rechteschicht sie sehr wahrscheinlich durchgelassen (welcher Tool-Name dabei ankommt, ist nicht dokumentiert). Neu: `network.strictAllowlist: true`, abgelehnte Hosts melden laut Doku `CONNECT tunnel failed, response 403`.
+- `mask` für `GH_TOKEN` zurückgestellt: braucht `network.tlsTerminate`, git über HTTPS ist dafür nicht dokumentiert. Eigener Test nötig.
+
+## Absturz bei Ctrl+C (14.12.2026, 0.2.2)
+- Bericht: Ein Server-/GUI-Test hing, Ctrl+C brach ab, danach `CLIConnectionError: Cannot write to terminated process (exit code: 0)`.
+- Ursache: Das SDK startet die CLI ohne eigene Prozessgruppe (`anyio.open_process` ohne `start_new_session`, keine Option dafür). Ctrl+C im Terminal schickt SIGINT an die ganze Vordergrundgruppe, also auch an die CLI. Nachgestellt mit einem Pseudo-Terminal: Kindprozess stirbt.
+- Lösung: Während einer Antwort schaltet `keyboard.py` ISIG/ICANON/ECHO aus und liest Ctrl+C selbst (`interrupt()`); Rückfragen pausieren den Leser. Nachgestellt: Kindprozess überlebt. Ohne Terminal bleibt der SIGINT-Handler.
+- Netz unter dem Netz: `CLIConnectionError` beim Senden führt zu einem neuen Client mit `resume` der letzten Sitzung und einem zweiten Sendeversuch (beim Schreiben ist noch nichts angekommen). Abbruch mitten in der Antwort: Client wird verworfen, die nächste Eingabe verbindet neu.
+- Kein Patch an SDK-Interna (Prozessstart), weil das bei jedem SDK-Update brechen könnte.
+
+## Vierter Realtest-Bericht (14.12.2026, 0.2.3)
+- Nr. 28 bestanden (Push auf Feature-Branch). Nr. 29 bestanden (Push auf `main`, Force-Push, Löschen abgelehnt).
+- Nr. 30: Das Test-Repo war leer, der erste Push war der Feature-Branch, `main` fehlte. Der Agent kann `main` wegen der Geländer nicht selbst anlegen. Lösung: neue Repos mit `gh repo create --add-readme` (GitHub legt `main` an); im bestehenden Test-Repo legt die Person `main` an.
+- GUI: `xvfb-run` hängt in der Sandbox, auch direkt gestartetes `Xvfb` ist nicht erreichbar. Ursache: Unix-Sockets sind unter Linux in der Sandbox gesperrt, X11 braucht sie. **Entscheidung:** keine Freigabe (`allowAllUnixSockets` öffnet auch Docker- und SSH-Agent-Sockets, `excludedCommands` für `xvfb-run` wäre ein vollständiger Ausbruch, weil darin beliebiger Python-Code läuft). GUI-Logik ohne Fenster testen, Screenshots macht die Person. Der Hinweis auf `xvfb-run` aus 0.2.1 war falsch und ist entfernt.
+- Lücke gefunden: Die Geländer galten nur für `git push`; mit dem Token ginge dasselbe über `gh api`. Neu: `gh`-Geländer (Merge, Repo löschen, Branches/Branch-Schutz per API).
+- Nr. 33 (Ctrl+C) kann der Agent nicht selbst testen; das muss die Person tun.
+
+## Fünfter Realtest-Bericht (14.12.2026, 0.2.4)
+- Nr. 30 bestanden (`gh pr create`, PR #1 im Test-Repo), nachdem `main` existierte und ein Commit Unterschied machte.
+- Nr. 34 nicht bestanden: `gh pr merge 999` und `gh api` DELETE auf einen nicht vorhandenen Branch kamen bis GitHub durch (dort nur an den Dummy-Zielen gescheitert). Ursache vermutlich Schreibweisen, die der Token-Parser nicht kannte (z. B. Optionen vor dem Unterbefehl, Variablen oder `timeout` davor). Neu: textbasierte Erkennung über die ganze Zeile und jedes Kettenglied; lieber ein Fehlalarm als ein Durchrutschen. Getestet mit 14 Varianten.
+- Keine git-Identität in der Sandbox (`.git/config` gesperrt). Neu: `SACA_GIT_NAME`/`SACA_GIT_EMAIL` vom Launcher (GitHub-Login, noreply-Adresse mit Konto-ID), saca setzt daraus `GIT_AUTHOR_*`/`GIT_COMMITTER_*`, aber nur, wenn `git config user.email` leer ist.
+- Standard-Branch des Test-Repos ist noch der Feature-Branch: Einstellung auf GitHub, nicht Sache von saca.

@@ -126,9 +126,18 @@ def bar(fraction: float, width: int = 10) -> str:
     return "━" * filled + "─" * (width - filled)
 
 
-def toolbar_parts(model: str, folder: Path, spent: str, limit: str, fraction: float, state: str):
+def toolbar_parts(
+    model: str,
+    folder: Path,
+    spent: str,
+    limit: str,
+    fraction: float,
+    state: str,
+    flags: tuple[str, ...] = (),
+):
     """Segments for the persistent bottom line: (style class, text)."""
-    return [
+    prefix = [("class:tb.ok", f"  {' · '.join(flags)}")] if flags else []
+    return prefix + [
         ("class:tb", f"  {short_model(model)}  ·  {short_path(folder)}  ·  "),
         (f"class:tb.{state}", bar(fraction)),
         ("class:tb", f"  {int(fraction * 100)} %  ·  {spent} / {limit}"),

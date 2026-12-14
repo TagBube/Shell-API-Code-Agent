@@ -120,3 +120,128 @@ def test_ui_and_icon_resolve_in_source_checkout():
 
     assert ui_index().exists()
     assert icon_path() is not None
+
+
+# ---- autonomous / GitHub settings (3.3a, 3.3b)
+def test_new_switches_default_off_and_domains_are_cleaned(tmp_path):
+    store = Store(tmp_path / "cfg")
+    st = store.settings()
+    assert st["autonomous"] is False and st["github"] is False
+    store.update_settings({"autonomous": 1, "allowed_domains": " Example.org; *.foo.dev ,"})
+    st = store.settings()
+    assert st["autonomous"] is True
+    assert st["allowed_domains"] == "example.org, *.foo.dev"
+    with pytest.raises(StoreError):
+        store.update_settings({"allowed_domains": "bad domain"})
+
+
+def test_github_token_storage_and_validation():
+    from saca_launcher import github
+
+    ring = FakeKeyring()
+    with pytest.raises(github.GithubError):
+        github.save_token("nope", backend=ring)
+    token = "github_pat_" + "w" * 30
+    github.save_token(f" {token} ", backend=ring)
+    assert github.get_token(backend=ring) == token
+    github.delete_token(backend=ring)
+    assert github.get_token(backend=ring) is None
+
+
+def test_github_token_from_cli():
+    from saca_launcher import github
+
+    class Proc:
+        def __init__(self, code, out):
+            self.returncode, self.stdout = code, out
+
+    token = "gho_" + "k" * 36
+    assert github.token_from_cli("gh", run=lambda *a, **k: Proc(0, token + "\n")) == token
+    assert github.token_from_cli("gh", run=lambda *a, **k: Proc(1, "")) is None
+
+
+def test_github_whoami_hides_token_in_errors():
+    import io
+    import urllib.error
+
+    from saca_launcher import github
+
+    token = "ghp_" + "s" * 36
+
+    def opener_401(request, timeout):
+        assert request.get_header("Authorization") == f"Bearer {token}"
+        raise urllib.error.HTTPError(request.full_url, 401, "no", {}, io.BytesIO())
+
+    with pytest.raises(github.GithubError) as err:
+        github.whoami(token, opener=opener_401)
+    assert token not in str(err.value)
+
+    class Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    assert github.whoami(token, opener=lambda r, timeout: Resp(b'{"login": "octo"}')) == "octo"
+
+
+def test_cli_login_takes_over_after_the_window_closes(tmp_path, monkeypatch):
+    from saca_launcher import api as api_mod
+    from saca_launcher import github
+
+    token = "gho_" + "m" * 36
+    calls = {"n": 0}
+
+    def token_from_cli(gh):
+        calls["n"] += 1
+        return None if calls["n"] == 1 else token  # not logged in before, logged in after
+
+    class Proc:
+        def wait(self, timeout=None):
+            return 0
+
+    events = []
+    monkeypatch.setattr(github, "find_gh", lambda: "gh")
+    monkeypatch.setattr(github, "token_from_cli", token_from_cli)
+    monkeypatch.setattr(github, "open_cli_login", lambda gh: Proc())
+    monkeypatch.setattr(github, "user_info", lambda t: {"login": "octo", "id": 7})
+    monkeypatch.setattr(github, "save_token", lambda t: None)
+    monkeypatch.setattr(github, "get_token", lambda: token)
+    api = api_mod.Api(Store(tmp_path / "cfg"))
+    monkeypatch.setattr(api, "_emit", lambda name, payload: events.append((name, payload)))
+    monkeypatch.setattr(
+        api_mod.threading,
+        "Thread",
+        lambda target, args, daemon: type("T", (), {"start": lambda self: target(*args)})(),
+    )
+    res = api.github_cli_login()
+    assert res == {"ok": True, "done": False}
+    name, payload = events[-1]
+    assert name == "github_done" and payload["ok"]
+    assert payload["settings"]["github_login"] == "octo"
+
+
+def test_cli_login_when_already_logged_in_connects_directly(tmp_path, monkeypatch):
+    from saca_launcher import api as api_mod
+    from saca_launcher import github
+
+    monkeypatch.setattr(github, "find_gh", lambda: "gh")
+    monkeypatch.setattr(github, "token_from_cli", lambda gh: "gho_" + "n" * 36)
+    monkeypatch.setattr(github, "user_info", lambda t: {"login": "octo", "id": 7})
+    monkeypatch.setattr(github, "save_token", lambda t: None)
+    monkeypatch.setattr(github, "get_token", lambda: None)
+    api = api_mod.Api(Store(tmp_path / "cfg"))
+    res = api.github_cli_login()
+    assert res["ok"] and res["done"] and res["settings"]["github_login"] == "octo"
+
+
+def test_github_kind_marks_cli_tokens(tmp_path, monkeypatch):
+    from saca_launcher import api as api_mod
+    from saca_launcher import github
+
+    monkeypatch.setattr(github, "user_info", lambda t: {"login": "octo", "id": 7})
+    monkeypatch.setattr(github, "save_token", lambda t: None)
+    api = api_mod.Api(Store(tmp_path / "cfg"))
+    assert api.github_set_token("gho_" + "a" * 36)["settings"]["github_kind"] == "cli"
+    assert api.github_set_token("github_pat_" + "b" * 30)["settings"]["github_kind"] == "token"
