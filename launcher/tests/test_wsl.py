@@ -250,3 +250,10 @@ def test_noreply_email():
 
     assert github.noreply_email("octo", 7) == "7+octo@users.noreply.github.com"
     assert github.noreply_email("octo", None) == "octo@users.noreply.github.com"
+
+
+def test_session_env_forwards_language_only_when_valid():
+    env = wsl.session_env({"SACA_LANG": "xx"}, None, None, None, lang="de")
+    assert env["SACA_LANG"] == "de" and "SACA_LANG" in env["WSLENV"].split(":")
+    env = wsl.session_env({"SACA_LANG": "xx"}, None, None, None, lang="fr")
+    assert "SACA_LANG" not in env and "SACA_LANG" not in env.get("WSLENV", "")

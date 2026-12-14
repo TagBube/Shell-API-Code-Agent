@@ -11,6 +11,8 @@ import time
 import uuid
 from typing import Any
 
+from .i18n import tr
+
 SERVICE = "saca-launcher"
 _KEY_RE = re.compile(r"^sk-ant-[A-Za-z0-9_\-]{20,}$")
 
@@ -36,14 +38,24 @@ def _backend():
 def create_profile(name: str, key: str, backend=None) -> dict[str, Any]:
     """Store the key and return the metadata record (without the key)."""
     key = key.strip()
-    name = " ".join(name.split())[:40] or "Schlüssel"
+    name = " ".join(name.split())[:40] or tr("Key", "Schlüssel")
     if not is_valid_key(key):
-        raise KeyError_("Das ist kein gültiges Schlüsselformat (erwartet: sk-ant-…).")
+        raise KeyError_(
+            tr(
+                "That is not a valid key format (expected: sk-ant-…).",
+                "Das ist kein gültiges Schlüsselformat (erwartet: sk-ant-…).",
+            )
+        )
     profile_id = uuid.uuid4().hex[:10]
     try:
         (backend or _backend()).set_password(SERVICE, profile_id, key)
     except Exception as exc:
-        raise KeyError_("Der Windows-Anmeldeinformationsspeicher ist nicht verfügbar.") from exc
+        raise KeyError_(
+            tr(
+                "The Windows Credential Manager is not available.",
+                "Der Windows-Anmeldeinformationsspeicher ist nicht verfügbar.",
+            )
+        ) from exc
     return {"id": profile_id, "name": name, "last4": hint(key), "created": int(time.time())}
 
 

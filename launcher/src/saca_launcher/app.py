@@ -9,6 +9,7 @@ from pathlib import Path
 
 from . import APP_ID, APP_NAME
 from .api import Api
+from .i18n import tr
 from .paths import data_dir, icon_path, ui_index
 from .winui import set_app_id, style_window
 
@@ -42,10 +43,10 @@ def selftest() -> int:
     time.sleep(10)
     lines = [
         f"argv: {argv}",
-        f"exit: {exits or 'läuft noch'}",
+        f"exit: {exits or 'still running'}",
         f"seconds: {time.monotonic() - session.started:.1f}",
         "output:",
-        session.tail or "(keine)",
+        session.tail or "(none)",
     ]
     session.close()
     result.write_text("\n".join(lines), encoding="utf-8")
@@ -84,7 +85,12 @@ def main(argv: list[str] | None = None) -> int:
     def on_closing() -> bool:
         if api.open_session_count() > 0:
             keep_going = window.create_confirmation_dialog(
-                APP_NAME, "Es laufen noch Sitzungen. Beim Schließen werden sie beendet. Fortfahren?"
+                APP_NAME,
+                tr(
+                    "Sessions are still running. They are ended when you close the window. "
+                    "Continue?",
+                    "Es laufen noch Sitzungen. Beim Schließen werden sie beendet. Fortfahren?",
+                ),
             )
             if not keep_going:
                 return False

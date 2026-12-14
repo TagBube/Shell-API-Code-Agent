@@ -10,6 +10,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from .i18n import LANGUAGES, tr
 from .paths import data_dir
 
 MODELS = ("claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5")
@@ -31,6 +32,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "github_kind": None,  # "cli" (all repositories) or "token" (entered by hand)
     "github_id": None,  # numeric account id, for the noreply commit address
     "allowed_domains": "",  # extra domains for the sandbox, comma separated
+    "lang": None,  # "en" or "de"; None until the user picked one at the first start
 }
 
 _DOMAIN_RE = re.compile(r"^(\*\.)?[A-Za-z0-9.-]+(:\d+)?$")
@@ -42,7 +44,7 @@ def clean_domains(value: str) -> str:
     entries = [e for e in entries if e]
     bad = [e for e in entries if not _DOMAIN_RE.match(e)]
     if bad:
-        raise StoreError(f"Ungültige Domain: {bad[0]}")
+        raise StoreError(tr(f"Invalid domain: {bad[0]}", f"Ungültige Domain: {bad[0]}"))
     return ", ".join(dict.fromkeys(entries))
 
 
@@ -93,6 +95,7 @@ class Store:
             "github_kind",
             "github_id",
             "allowed_domains",
+            "lang",
         }
         current = self.settings()
         for key, value in changes.items():
@@ -102,15 +105,24 @@ class Store:
                 value = bool(value)
             if key == "allowed_domains":
                 value = clean_domains(value)
+            if key == "lang" and value not in LANGUAGES:
+                raise StoreError(tr("Unknown language.", "Unbekannte Sprache."))
             if key == "model" and value not in MODELS:
-                raise StoreError("Unbekanntes Modell.")
+                raise StoreError(tr("Unknown model.", "Unbekanntes Modell."))
             if key == "budget":
                 try:
                     value = float(str(value).replace(",", "."))
                 except ValueError as exc:
-                    raise StoreError("Das Budget muss eine Zahl sein.") from exc
+                    raise StoreError(
+                        tr("The budget must be a number.", "Das Budget muss eine Zahl sein.")
+                    ) from exc
                 if value <= 0:
-                    raise StoreError("Das Budget muss größer als 0 sein.")
+                    raise StoreError(
+                        tr(
+                            "The budget must be greater than 0.",
+                            "Das Budget muss größer als 0 sein.",
+                        )
+                    )
             if key == "font_size":
                 value = max(10, min(24, int(value)))
             current[key] = value
@@ -134,7 +146,9 @@ class Store:
     def add_project(self, path: str | Path, name: str | None = None) -> dict[str, Any]:
         folder = Path(path)
         if not folder.is_dir():
-            raise StoreError(f"Ordner existiert nicht: {folder}")
+            raise StoreError(
+                tr(f"Folder does not exist: {folder}", f"Ordner existiert nicht: {folder}")
+            )
         projects = self.projects()
         norm = normalize_path(folder)
         for existing in projects:
@@ -159,12 +173,12 @@ class Store:
                 fn(project)
                 self._save_projects(projects)
                 return project
-        raise StoreError("Projekt nicht gefunden.")
+        raise StoreError(tr("Project not found.", "Projekt nicht gefunden."))
 
     def rename_project(self, project_id: str, name: str) -> dict[str, Any]:
         cleaned = clean_name(name)
         if not cleaned:
-            raise StoreError("Der Name darf nicht leer sein.")
+            raise StoreError(tr("The name must not be empty.", "Der Name darf nicht leer sein."))
         return self._modify(project_id, lambda p: p.update(name=cleaned))
 
     def pin_project(self, project_id: str, pinned: bool) -> dict[str, Any]:
@@ -177,7 +191,7 @@ class Store:
         projects = self.projects()
         kept = [p for p in projects if p["id"] != project_id]
         if len(kept) == len(projects):
-            raise StoreError("Projekt nicht gefunden.")
+            raise StoreError(tr("Project not found.", "Projekt nicht gefunden."))
         self._save_projects(kept)
 
     def get_project(self, project_id: str) -> dict[str, Any] | None:

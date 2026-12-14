@@ -1,4 +1,4 @@
-; Installer für den Shell API Code Agent Launcher (pro Benutzer, ohne Administratorrechte).
+; Installer for the Shell API Code Agent launcher (per user, no administrator rights). English and German, chosen by the Windows language.
 #ifndef AppVersion
   #define AppVersion "0.1.0"
 #endif
@@ -30,10 +30,19 @@ DisableProgramGroupPage=yes
 LicenseFile={#RepoDir}\LICENSE
 
 [Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "german"; MessagesFile: "compiler:Languages\German.isl"
 
+[CustomMessages]
+english.DesktopIcon=Create a desktop shortcut
+english.ExtraIcons=Additional shortcuts:
+english.LaunchApp=Start Shell API Code Agent
+german.DesktopIcon=Verknüpfung auf dem Desktop anlegen
+german.ExtraIcons=Zusätzliche Verknüpfungen:
+german.LaunchApp=Shell API Code Agent starten
+
 [Tasks]
-Name: "desktopicon"; Description: "Verknüpfung auf dem Desktop anlegen"; GroupDescription: "Zusätzliche Verknüpfungen:"
+Name: "desktopicon"; Description: "{cm:DesktopIcon}"; GroupDescription: "{cm:ExtraIcons}"
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
@@ -44,7 +53,7 @@ Name: "{autoprograms}\Shell API Code Agent"; Filename: "{app}\saca-launcher.exe"
 Name: "{autodesktop}\Shell API Code Agent"; Filename: "{app}\saca-launcher.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\saca-launcher.exe"; Description: "Shell API Code Agent starten"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\saca-launcher.exe"; Description: "{cm:LaunchApp}"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}"

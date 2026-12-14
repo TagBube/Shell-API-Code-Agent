@@ -16,7 +16,8 @@ import webbrowser
 from pathlib import Path
 from typing import Any
 
-from . import APP_NAME, __version__, github, keystore, updater, wsl
+from . import APP_NAME, __version__, github, i18n, keystore, updater, wsl
+from .i18n import tr
 from .paths import bundled_wheel, data_dir, wheel_version
 from .store import MODELS, Store, StoreError
 from .terminal import PtySession
@@ -36,6 +37,7 @@ class Api:
     def __init__(self, store: Store | None = None) -> None:
         self.initial_page: str | None = None
         self._store = store or Store()
+        i18n.set_lang(self._store.settings().get("lang"))
         self._window: Any = None
         self._sessions: dict[str, PtySession] = {}
         self._setup_busy = threading.Lock()
@@ -151,33 +153,50 @@ class Api:
             )
 
         if pending:
-            wsl_detail = "Installiert. Windows muss einmal neu starten, danach geht es hier weiter."
+            wsl_detail = tr(
+                "Installed. Windows has to restart once, then setup continues here.",
+                "Installiert. Windows muss einmal neu starten, danach geht es hier weiter.",
+            )
             wsl_action = "reboot"
         elif feature_ok:
-            wsl_detail = "bereit"
+            wsl_detail = tr("ready", "bereit")
             wsl_action = None
         else:
-            wsl_detail = (
-                "WSL2 fehlt. Die Installation braucht Administratorrechte und einen Neustart."
+            wsl_detail = tr(
+                "WSL2 is missing. Installing it needs administrator rights and a restart.",
+                "WSL2 fehlt. Die Installation braucht Administratorrechte und einen Neustart.",
             )
             wsl_action = "wsl_install"
-        item("wsl", "WSL2 ist installiert", feature_ok, wsl_detail, wsl_action)
+        item(
+            "wsl",
+            tr("WSL2 is installed", "WSL2 ist installiert"),
+            feature_ok,
+            wsl_detail,
+            wsl_action,
+        )
         if feature_ok or distro:
             if marker == "distro" and distro:
                 item(
                     "distro",
-                    "Linux-Distribution",
+                    tr("Linux distribution", "Linux-Distribution"),
                     False,
-                    "Ubuntu ist installiert. Windows muss noch einmal neu starten.",
+                    tr(
+                        "Ubuntu is installed. Windows has to restart once more.",
+                        "Ubuntu ist installiert. Windows muss noch einmal neu starten.",
+                    ),
                     "reboot",
                 )
                 distro = None  # the later steps would run as the wrong user
             else:
                 item(
                     "distro",
-                    "Linux-Distribution",
+                    tr("Linux distribution", "Linux-Distribution"),
                     bool(distro),
-                    distro or "Ubuntu wird heruntergeladen und eingerichtet (einige Minuten).",
+                    distro
+                    or tr(
+                        "Ubuntu will be downloaded and set up (a few minutes).",
+                        "Ubuntu wird heruntergeladen und eingerichtet (einige Minuten).",
+                    ),
                     "distro_install",
                 )
         if env is not None:
@@ -190,42 +209,62 @@ class Api:
             if not env["venv"]:
                 missing.append("python3-venv")
             if not env["bwrap"]:
-                missing.append("bubblewrap (Sandbox)")
+                missing.append(tr("bubblewrap (sandbox)", "bubblewrap (Sandbox)"))
             if not env["socat"]:
                 missing.append("socat")
             if not env["git"]:
                 missing.append("git")
             item(
                 "packages",
-                "Sandbox und Python",
+                tr("Sandbox and Python", "Sandbox und Python"),
                 packages_ok,
-                f"Python {env['python']}, Sandbox aktiv"
+                tr(
+                    f"Python {env['python']}, sandbox active",
+                    f"Python {env['python']}, Sandbox aktiv",
+                )
                 if packages_ok
-                else "Es fehlt: " + ", ".join(missing),
+                else tr("Missing: ", "Es fehlt: ") + ", ".join(missing),
                 "packages" if env["apt"] else None,
             )
             tools = env.get("tools_missing", [])
             item(
                 "tools",
-                "Werkzeuge für Tests (optional)",
+                tr("Tools for tests (optional)", "Werkzeuge für Tests (optional)"),
                 not tools,
-                "curl, gh, python3-tk vorhanden"
+                tr("curl, gh, python3-tk present", "curl, gh, python3-tk vorhanden")
                 if not tools
-                else "Fehlt: " + ", ".join(tools) + ". Für Tests und Pull Requests.",
+                else tr("Missing: ", "Fehlt: ")
+                + ", ".join(tools)
+                + tr(". For tests and pull requests.", ". Für Tests und Pull Requests."),
                 "packages" if env["apt"] and packages_ok else None,
                 optional=True,
             )
             installed_ver = env["saca"]
             saca_ok = bool(installed_ver) and (wheel_ver is None or installed_ver == wheel_ver)
             if not installed_ver:
-                detail = "noch nicht installiert"
+                detail = tr("not installed yet", "noch nicht installiert")
             elif saca_ok:
-                detail = f"Version {installed_ver}"
+                detail = tr(f"Version {installed_ver}", f"Version {installed_ver}")
             else:
-                detail = f"Update von {installed_ver} auf {wheel_ver}"
-            item("saca", "saca im Linux-Teil", saca_ok, detail, "saca" if wheel_ver else None)
+                detail = tr(
+                    f"Update from {installed_ver} to {wheel_ver}",
+                    f"Update von {installed_ver} auf {wheel_ver}",
+                )
+            item(
+                "saca",
+                tr("saca in the Linux part", "saca im Linux-Teil"),
+                saca_ok,
+                detail,
+                "saca" if wheel_ver else None,
+            )
         elif distro:
-            item("packages", "Sandbox und Python", False, env_error or "nicht prüfbar", None)
+            item(
+                "packages",
+                tr("Sandbox and Python", "Sandbox und Python"),
+                False,
+                env_error or tr("cannot be checked", "nicht prüfbar"),
+                None,
+            )
 
         ready = all(i["status"] == "ok" or i.get("optional") for i in items) and bool(items)
         self._ready = ready
@@ -247,9 +286,12 @@ class Api:
 
     def setup_run(self, step: str) -> dict[str, Any]:
         if step not in ("wsl_install", "distro_install", "packages", "saca"):
-            return {"started": False, "error": "Unbekannter Schritt."}
+            return {"started": False, "error": tr("Unknown step.", "Unbekannter Schritt.")}
         if not self._setup_busy.acquire(blocking=False):
-            return {"started": False, "error": "Es läuft bereits ein Schritt."}
+            return {
+                "started": False,
+                "error": tr("A step is already running.", "Es läuft bereits ein Schritt."),
+            }
         threading.Thread(target=self._setup_worker, args=(step,), daemon=True).start()
         return {"started": True}
 
@@ -265,7 +307,13 @@ class Api:
             elif step == "distro_install":
                 ok = self._install_distro()
             elif step == "packages" and distro:
-                self._log(step, "Installiere Pakete (das kann einige Minuten dauern) …")
+                self._log(
+                    step,
+                    tr(
+                        "Installing packages (this can take a few minutes) …",
+                        "Installiere Pakete (das kann einige Minuten dauern) …",
+                    ),
+                )
                 code = wsl.stream_script(
                     distro, wsl.PACKAGES_SCRIPT, lambda line: self._log(step, line), user="root"
                 )
@@ -273,10 +321,16 @@ class Api:
             elif step == "saca" and distro:
                 wheel = bundled_wheel()
                 if wheel is None:
-                    self._log(step, "Das mitgelieferte saca-Paket wurde nicht gefunden.")
+                    self._log(
+                        step,
+                        tr(
+                            "The bundled saca package was not found.",
+                            "Das mitgelieferte saca-Paket wurde nicht gefunden.",
+                        ),
+                    )
                 else:
                     _, linux_wheel = wsl.windows_to_wsl_path(str(wheel))
-                    self._log(step, f"Installiere {wheel.name} …")
+                    self._log(step, tr(f"Installing {wheel.name} …", f"Installiere {wheel.name} …"))
                     code = wsl.stream_script(
                         distro,
                         wsl.install_saca_script(linux_wheel),
@@ -284,9 +338,12 @@ class Api:
                     )
                     ok = code == 0
             else:
-                self._log(step, "Keine Linux-Distribution verfügbar.")
+                self._log(
+                    step,
+                    tr("No Linux distribution available.", "Keine Linux-Distribution verfügbar."),
+                )
         except Exception as exc:  # report instead of dying silently in a thread
-            self._log(step, f"Fehler: {type(exc).__name__}: {exc}")
+            self._log(step, tr("Error: ", "Fehler: ") + f"{type(exc).__name__}: {exc}")
         finally:
             self._setup_busy.release()
             self._emit("setup_done", {"step": step, "ok": ok})
@@ -294,7 +351,13 @@ class Api:
     def _install_wsl(self) -> bool:
         """Enable the WSL feature (needs admin). A reboot is required afterwards."""
         step = "wsl_install"
-        self._log(step, "Aktiviere WSL mit Administratorrechten. Bestätige die Windows-Rückfrage …")
+        self._log(
+            step,
+            tr(
+                "Enabling WSL with administrator rights. Confirm the Windows prompt …",
+                "Aktiviere WSL mit Administratorrechten. Bestätige die Windows-Rückfrage …",
+            ),
+        )
         command = (
             "$p = Start-Process wsl.exe -ArgumentList '--install','--no-distribution' "
             "-Verb RunAs -Wait -PassThru; exit $p.ExitCode"
@@ -307,34 +370,73 @@ class Api:
                 timeout=1800,
             )
         except (OSError, subprocess.TimeoutExpired) as exc:
-            self._log(step, f"Die Installation konnte nicht abgeschlossen werden: {exc}")
+            self._log(
+                step,
+                tr(
+                    f"The installation could not be completed: {exc}",
+                    f"Die Installation konnte nicht abgeschlossen werden: {exc}",
+                ),
+            )
             return False
         if proc.returncode not in (0, 3010):
-            self._log(step, f"Die Installation wurde abgebrochen (Code {proc.returncode}).")
+            self._log(
+                step,
+                tr(
+                    f"The installation was cancelled (code {proc.returncode}).",
+                    f"Die Installation wurde abgebrochen (Code {proc.returncode}).",
+                ),
+            )
             return False
         if wsl.wsl_works():
-            self._log(step, "WSL ist bereits aktiv, kein Neustart nötig.")
+            self._log(
+                step,
+                tr(
+                    "WSL is already active, no restart needed.",
+                    "WSL ist bereits aktiv, kein Neustart nötig.",
+                ),
+            )
             return True
         self._store.update_settings({"reboot_pending": "wsl"})
-        self._log(step, "Fertig. Windows muss jetzt einmal neu starten.")
+        self._log(
+            step,
+            tr(
+                "Done. Windows has to restart once now.",
+                "Fertig. Windows muss jetzt einmal neu starten.",
+            ),
+        )
         return True
 
     def _install_distro(self) -> bool:
         """Install Ubuntu without the interactive first-run and create a normal user."""
         step = "distro_install"
         emit = lambda line: self._log(step, line)  # noqa: E731
-        emit("Lade Ubuntu herunter (das kann einige Minuten dauern) …")
+        emit(
+            tr(
+                "Downloading Ubuntu (this can take a few minutes) …",
+                "Lade Ubuntu herunter (das kann einige Minuten dauern) …",
+            )
+        )
         code = wsl.stream_command(["--install", "-d", wsl.DISTRO_APP, "--no-launch"], emit)
         if code != 0:
-            emit(f"Der Download ist fehlgeschlagen (Code {code}).")
+            emit(
+                tr(
+                    f"The download failed (code {code}).",
+                    f"Der Download ist fehlgeschlagen (Code {code}).",
+                )
+            )
             return False
-        emit("Richte Ubuntu ein …")
+        emit(tr("Setting up Ubuntu …", "Richte Ubuntu ein …"))
         if not wsl.register_distro(emit):
-            emit("Ubuntu ließ sich nicht einrichten. Öffne Ubuntu einmal über das Startmenü.")
+            emit(
+                tr(
+                    "Ubuntu could not be set up. Open Ubuntu once from the Start menu.",
+                    "Ubuntu ließ sich nicht einrichten. Öffne Ubuntu einmal über das Startmenü.",
+                )
+            )
             return False
         distro = wsl.choose_distro(wsl.list_distros(), None)
         if not distro:
-            emit("Ubuntu wurde nicht gefunden.")
+            emit(tr("Ubuntu was not found.", "Ubuntu wurde nicht gefunden."))
             return False
         code = wsl.stream_script(distro, wsl.FIRST_USER_SCRIPT, emit, user="root")
         if code != 0:
@@ -342,17 +444,29 @@ class Api:
         wsl.shutdown()  # a changed default user only applies after the VM restarted
         user = wsl.login_user(distro)
         if user != wsl.DEFAULT_USER:
-            emit(f"Der Standardbenutzer ist noch '{user or '?'}'. Windows muss neu starten.")
+            emit(
+                tr(
+                    f"The default user is still '{user or '?'}'. Windows has to restart.",
+                    f"Der Standardbenutzer ist noch '{user or '?'}'. Windows muss neu starten.",
+                )
+            )
             self._store.update_settings({"reboot_pending": "distro"})
             return True
         self._store.update_settings({"reboot_pending": False})
-        emit("Ubuntu ist bereit.")
+        emit(tr("Ubuntu is ready.", "Ubuntu ist bereit."))
         return True
 
     def restart_windows(self) -> bool:
         try:
             subprocess.run(
-                ["shutdown.exe", "/r", "/t", "30", "/c", "Neustart für die WSL-Einrichtung"],
+                [
+                    "shutdown.exe",
+                    "/r",
+                    "/t",
+                    "30",
+                    "/c",
+                    tr("Restart for the WSL setup", "Neustart für die WSL-Einrichtung"),
+                ],
                 check=True,
                 creationflags=wsl.CREATE_NO_WINDOW,
             )
@@ -363,9 +477,11 @@ class Api:
     # ------------------------------------------------------------ settings and keys
     def settings_update(self, changes: dict[str, Any]) -> dict[str, Any]:
         if changes.get("github") and github.get_token() is None:
-            return {"ok": False, "error": "Zuerst GitHub verbinden."}
+            return {"ok": False, "error": tr("Connect GitHub first.", "Zuerst GitHub verbinden.")}
         try:
             self._store.update_settings(changes)
+            if "lang" in changes:
+                i18n.set_lang(self._store.settings().get("lang"))
             return {"ok": True, **self.state()}
         except StoreError as exc:
             return {"ok": False, "error": str(exc)}
@@ -423,13 +539,22 @@ class Api:
         """Take over the login of the GitHub CLI on Windows."""
         gh = github.find_gh()
         if gh is None:
-            return {"ok": False, "error": "Die GitHub-CLI (gh) ist nicht installiert."}
+            return {
+                "ok": False,
+                "error": tr(
+                    "The GitHub CLI (gh) is not installed.",
+                    "Die GitHub-CLI (gh) ist nicht installiert.",
+                ),
+            }
         token = github.token_from_cli(gh)
         if token is None:
             return {
                 "ok": False,
                 "need_login": True,
-                "error": "Die GitHub-CLI ist nicht angemeldet. Erst „Bei GitHub anmelden“.",
+                "error": tr(
+                    "The GitHub CLI is not logged in. Use “Log in to GitHub” first.",
+                    "Die GitHub-CLI ist nicht angemeldet. Erst „Bei GitHub anmelden“.",
+                ),
             }
         return self._github_connected(token)
 
@@ -470,7 +595,10 @@ class Api:
         if not github.is_valid_token(token):
             return {
                 "ok": False,
-                "error": "Das ist kein gültiges GitHub-Token (github_pat_… oder ghp_…).",
+                "error": tr(
+                    "That is not a valid GitHub token (github_pat_… or ghp_…).",
+                    "Das ist kein gültiges GitHub-Token (github_pat_… oder ghp_…).",
+                ),
             }
         return self._github_connected(token)
 
@@ -541,7 +669,13 @@ class Api:
         if kind != "demo":
             project = self._store.get_project(project_id or "")
             if not project or not Path(project["path"]).is_dir():
-                return {"ok": False, "error": "Der Projektordner existiert nicht mehr."}
+                return {
+                    "ok": False,
+                    "error": tr(
+                        "The project folder no longer exists.",
+                        "Der Projektordner existiert nicht mehr.",
+                    ),
+                }
             try:
                 unc_distro, wsl_cwd = wsl.windows_to_wsl_path(project["path"])
             except wsl.WslError as exc:
@@ -556,8 +690,12 @@ class Api:
             if key is None:
                 return {
                     "ok": False,
-                    "error": "Der gespeicherte Schlüssel ist nicht mehr lesbar. "
-                    "Bitte in den Einstellungen neu hinterlegen.",
+                    "error": tr(
+                        "The stored key can no longer be read. "
+                        "Please add it again in the settings.",
+                        "Der gespeicherte Schlüssel ist nicht mehr lesbar. "
+                        "Bitte in den Einstellungen neu hinterlegen.",
+                    ),
                 }
         gh_token = None
         if kind != "demo" and settings.get("github"):
@@ -565,8 +703,12 @@ class Api:
             if gh_token is None:
                 return {
                     "ok": False,
-                    "error": "Das GitHub-Token ist nicht mehr lesbar. "
-                    "Bitte GitHub in den Einstellungen neu verbinden.",
+                    "error": tr(
+                        "The GitHub token can no longer be read. "
+                        "Please reconnect GitHub in the settings.",
+                        "Das GitHub-Token ist nicht mehr lesbar. "
+                        "Bitte GitHub in den Einstellungen neu verbinden.",
+                    ),
                 }
         env = wsl.session_env(
             dict(os.environ),
@@ -576,6 +718,7 @@ class Api:
             autonomous=kind != "demo" and bool(settings.get("autonomous")),
             github_token=gh_token,
             allowed_domains=settings.get("allowed_domains") or "",
+            lang=settings.get("lang") or i18n.get_lang(),
             git_identity=(
                 settings["github_login"],
                 github.noreply_email(settings["github_login"], settings.get("github_id")),
@@ -646,9 +789,15 @@ class Api:
     def update_install(self) -> dict[str, Any]:
         info = self._update
         if not info:
-            return {"ok": False, "error": "Es ist kein Update ausgewählt."}
+            return {
+                "ok": False,
+                "error": tr("No update selected.", "Es ist kein Update ausgewählt."),
+            }
         if self._updating:
-            return {"ok": False, "error": "Der Download läuft bereits."}
+            return {
+                "ok": False,
+                "error": tr("The download is already running.", "Der Download läuft bereits."),
+            }
         self._updating = True
         threading.Thread(target=self._update_worker, args=(info,), daemon=True).start()
         return {"ok": True}
@@ -675,7 +824,15 @@ class Api:
         except updater.UpdateError as exc:
             self._emit("update_failed", {"error": str(exc)})
         except OSError:
-            self._emit("update_failed", {"error": "Der Installer konnte nicht gestartet werden."})
+            self._emit(
+                "update_failed",
+                {
+                    "error": tr(
+                        "The installer could not be started.",
+                        "Der Installer konnte nicht gestartet werden.",
+                    )
+                },
+            )
         finally:
             self._updating = False
 
@@ -694,25 +851,25 @@ class Api:
         """Plain text for bug reports. Contains no keys and no project paths."""
         lines = [
             f"{APP_NAME} Launcher {__version__}",
-            f"saca-Paket im Launcher: {wheel_version(bundled_wheel())}",
+            f"saca package in the launcher: {wheel_version(bundled_wheel())}",
             f"Windows: {platform.platform()}",
             f"Python: {platform.python_version()}",
-            f"Offene Sitzungen: {self.open_session_count()}",
+            f"Open sessions: {self.open_session_count()}",
         ]
         try:
             check = self.setup_check()
-            lines.append(f"WSL-Distribution: {check['distro']}")
+            lines.append(f"WSL distribution: {check['distro']}")
             for entry in check["items"]:
                 lines.append(f"- {entry['title']}: {entry['status']} ({entry['detail']})")
         except Exception as exc:
-            lines.append(f"Prüfung fehlgeschlagen: {type(exc).__name__}")
+            lines.append(f"Check failed: {type(exc).__name__}")
         fail = self._last_failure
         if fail:
             lines.append(
-                f"Letzter Sitzungsabbruch: Code {fail['code']} ({fail['hex']}), {fail['seconds']} s"
+                f"Last session exit: code {fail['code']} ({fail['hex']}), {fail['seconds']} s"
             )
-            lines.append("Aufruf: " + " ".join(fail["argv"]))
-            lines.append("Ausgabe: " + (fail["output"].strip() or "(keine)"))
+            lines.append("Command: " + " ".join(fail["argv"]))
+            lines.append("Output: " + (fail["output"].strip() or "(none)"))
         try:
             code, out = wsl._run(["--version"], timeout=15)
             lines.append(

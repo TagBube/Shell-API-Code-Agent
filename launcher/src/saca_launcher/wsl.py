@@ -16,6 +16,8 @@ from collections.abc import Callable
 from pathlib import PureWindowsPath
 from typing import Any
 
+from .i18n import tr
+
 CREATE_NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 SACA_VENV = "$HOME/.local/share/saca/venv"
 SESSION_ENV_NAMES = (
@@ -29,6 +31,7 @@ SESSION_ENV_NAMES = (
     "GITHUB_TOKEN",
     "SACA_GIT_NAME",
     "SACA_GIT_EMAIL",
+    "SACA_LANG",
 )
 _IGNORED_DISTROS = ("docker-desktop", "rancher-desktop")
 
@@ -62,7 +65,9 @@ def _run(args: list[str], input_text: str | None = None, timeout: float = 60) ->
             creationflags=CREATE_NO_WINDOW,
         )
     except subprocess.TimeoutExpired as exc:
-        raise WslError("Zeitüberschreitung bei einem WSL-Befehl.") from exc
+        raise WslError(
+            tr("A WSL command timed out.", "Zeitüberschreitung bei einem WSL-Befehl.")
+        ) from exc
     return proc.returncode, decode(proc.stdout) + decode(proc.stderr)
 
 
@@ -86,7 +91,7 @@ FIRST_USER_SCRIPT = f"""set -e
 id -u {DEFAULT_USER} >/dev/null 2>&1 || useradd -m -s /bin/bash {DEFAULT_USER}
 passwd -d {DEFAULT_USER} >/dev/null 2>&1 || true
 printf '[user]\\ndefault={DEFAULT_USER}\\n' > /etc/wsl.conf
-echo "Benutzer {DEFAULT_USER} ist eingerichtet."
+echo "User {DEFAULT_USER} is set up."
 """
 
 
@@ -212,7 +217,12 @@ def python_ok(version: str) -> bool:
 def check_environment(distro: str) -> dict[str, Any]:
     code, out = run_script(distro, ENV_SCRIPT, timeout=60)
     if code != 0 and "python=" not in out:
-        raise WslError("Die Distribution konnte nicht geprüft werden.")
+        raise WslError(
+            tr(
+                "The distribution could not be checked.",
+                "Die Distribution konnte nicht geprüft werden.",
+            )
+        )
     r = parse_report(out)
     return {
         "python": r.get("python", ""),
@@ -231,7 +241,7 @@ def check_environment(distro: str) -> dict[str, Any]:
 PACKAGES_SCRIPT = r"""
 set -e
 if ! command -v apt-get >/dev/null 2>&1; then
-  echo "Keine apt-Distribution. Bitte python3, venv, bubblewrap und socat manuell installieren."
+  echo "No apt-based distribution. Please install python3, venv, bubblewrap and socat manually."
   exit 3
 fi
 export DEBIAN_FRONTEND=noninteractive
@@ -239,9 +249,9 @@ apt-get update
 apt-get install -y python3 python3-venv python3-pip bubblewrap socat git
 # Optional for the agent: Tk (importable for logic tests), curl, GitHub CLI for pull requests.
 # No xvfb: the sandbox blocks Unix sockets, so no X display works inside it (realtest 14.12.).
-apt-get install -y python3-tk curl || echo "Test-Werkzeuge fehlen (optional)."
-apt-get install -y gh || echo "GitHub-CLI (gh) nicht verfügbar (optional)."
-echo "Pakete installiert."
+apt-get install -y python3-tk curl || echo "Test tools missing (optional)."
+apt-get install -y gh || echo "GitHub CLI (gh) not available (optional)."
+echo "Packages installed."
 """.strip()
 
 
@@ -271,7 +281,10 @@ def windows_to_wsl_path(path: str) -> tuple[str | None, str]:
         tail = "/".join(win.parts[1:])
         return None, f"/mnt/{drive[0].lower()}" + (f"/{tail}" if tail else "")
     raise WslError(
-        "Dieser Pfad liegt nicht auf einem Laufwerk und kann in WSL nicht geöffnet werden."
+        tr(
+            "This path is not on a drive and cannot be opened in WSL.",
+            "Dieser Pfad liegt nicht auf einem Laufwerk und kann in WSL nicht geöffnet werden.",
+        )
     )
 
 
@@ -297,6 +310,7 @@ def session_env(
     github_token: str | None = None,
     allowed_domains: str = "",
     git_identity: tuple[str, str] | None = None,
+    lang: str | None = None,
 ) -> dict[str, str]:
     """Environment for the terminal process. WSLENV forwards the names into the distro, so the
     key and the GitHub token exist only in this process and in the agent inside WSL, never in a
@@ -325,6 +339,9 @@ def session_env(
     if git_identity:
         env["SACA_GIT_NAME"], env["SACA_GIT_EMAIL"] = git_identity
         forwarded += ["SACA_GIT_NAME", "SACA_GIT_EMAIL"]
+    if lang in ("en", "de"):
+        env["SACA_LANG"] = lang
+        forwarded.append("SACA_LANG")
     existing = [n for n in env.get("WSLENV", "").split(":") if n and n not in SESSION_ENV_NAMES]
     env["WSLENV"] = ":".join([*existing, *forwarded])
     return env

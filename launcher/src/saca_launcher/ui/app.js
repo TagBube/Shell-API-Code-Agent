@@ -57,9 +57,10 @@ function toast(text, kind = "") {
   setTimeout(() => el.remove(), kind === "err" ? 7000 : 4000);
 }
 
-function dialog({ title, body = "", actions }) {
+function dialog({ title, body = "", actions, modal = false }) {
   return new Promise((resolve) => {
     const box = $("#dialog");
+    if (modal) box.dataset.sticky = "1"; else delete box.dataset.sticky;
     box.innerHTML = `<h2>${esc(title)}</h2><div class="body">${body}</div><div class="row-actions"></div>`;
     const bar = $(".row-actions", box);
     const close = (value) => { $("#modal").classList.add("hidden"); resolve(value); };
@@ -80,21 +81,21 @@ function dialog({ title, body = "", actions }) {
   });
 }
 
-const confirmDialog = (title, text, okLabel = "OK", danger = false) =>
+const confirmDialog = (title, text, okLabel) =>
   dialog({
     title, body: `<p class="sub">${esc(text)}</p>`,
-    actions: [{ label: "Abbrechen", value: false }, { label: okLabel, kind: danger ? "primary" : "primary", value: true }],
+    actions: [{ label: t("common.cancel"), value: false }, { label: okLabel ?? t("common.ok"), kind: "primary", value: true }],
   });
 
 /* ------------------------------------------------------------------ formatting */
 function ago(ts) {
-  if (!ts) return "noch nie geöffnet";
+  if (!ts) return t("ago.never");
   const s = Math.max(0, Date.now() / 1000 - ts);
-  if (s < 90) return "gerade eben";
-  if (s < 3600) return `vor ${Math.round(s / 60)} Min.`;
-  if (s < 86400) return `vor ${Math.round(s / 3600)} Std.`;
-  if (s < 86400 * 14) return `vor ${Math.round(s / 86400)} Tagen`;
-  return new Date(ts * 1000).toLocaleDateString("de-DE");
+  if (s < 90) return t("ago.now");
+  if (s < 3600) return t("ago.min", { n: Math.round(s / 60) });
+  if (s < 86400) return t("ago.hour", { n: Math.round(s / 3600) });
+  if (s < 86400 * 14) return t("ago.day", { n: Math.round(s / 86400) });
+  return new Date(ts * 1000).toLocaleDateString(LANG === "de" ? "de-DE" : "en-GB");
 }
 
 /* ------------------------------------------------------------------ navigation */
@@ -131,14 +132,14 @@ function renderProjects() {
     const card = document.createElement("div");
     card.className = `pcard${p.exists ? "" : " missing"}`;
     const badges = [];
-    if (!p.exists) badges.push('<span class="badge bad">Ordner fehlt</span>');
+    if (!p.exists) badges.push(`<span class="badge bad">${esc(t("project.missing"))}</span>`);
     else {
       if (p.has_claude_md) badges.push('<span class="badge good">CLAUDE.md</span>');
-      if (p.location === "windows") badges.push('<span class="badge" title="Projekte im WSL-Dateisystem sind schneller">Windows-Laufwerk</span>');
+      if (p.location === "windows") badges.push(`<span class="badge" title="${esc(t("project.winDriveTitle"))}">${esc(t("project.winDrive"))}</span>`);
       if (p.location === "wsl") badges.push('<span class="badge good">WSL</span>');
     }
     card.innerHTML = `
-      <button class="iconbtn pin-btn ${p.pinned ? "pinned" : ""}" title="${p.pinned ? "Lösen" : "Anheften"}">${icon("star")}</button>
+      <button class="iconbtn pin-btn ${p.pinned ? "pinned" : ""}" title="${esc(p.pinned ? t("project.unpin") : t("project.pin"))}">${icon("star")}</button>
       <div class="pcard-top">
         <div class="avatar hue${p.hue}">${esc(p.name.trim().charAt(0) || "?")}</div>
         <div class="pinfo"><div class="pname" title="${esc(p.name)}">${esc(p.name)}</div><div class="ppath" title="${esc(p.path)}">&lrm;${esc(p.path)}</div></div>
@@ -146,8 +147,8 @@ function renderProjects() {
       <div class="badges">${badges.join("")}</div>
       <div class="pcard-foot">
         <span class="when">${esc(ago(p.last_opened))}</span>
-        <button class="iconbtn more" title="Mehr">${icon("more")}</button>
-        <button class="btn primary small open" ${p.exists ? "" : "disabled"}>${icon("play")}Öffnen</button>
+        <button class="iconbtn more" title="${esc(t("project.more"))}">${icon("more")}</button>
+        <button class="btn primary small open" ${p.exists ? "" : "disabled"}>${icon("play")}${esc(t("project.open"))}</button>
       </div>`;
     $(".open", card).onclick = () => openProject(p);
     $(".pin-btn", card).onclick = async () => applyState(await api().project_pin(p.id, !p.pinned));
@@ -162,9 +163,9 @@ function projectMenu(anchor, p) {
   const menu = document.createElement("div");
   menu.className = "menu";
   menu.innerHTML = `
-    <button data-a="rename">${icon("edit")}Umbenennen</button>
-    <button data-a="reveal">${icon("folder")}Im Explorer zeigen</button>
-    <button data-a="remove" class="danger">${icon("trash")}Aus der Liste entfernen</button>`;
+    <button data-a="rename">${icon("edit")}${esc(t("project.rename"))}</button>
+    <button data-a="reveal">${icon("folder")}${esc(t("project.reveal"))}</button>
+    <button data-a="remove" class="danger">${icon("trash")}${esc(t("project.remove"))}</button>`;
   const r = anchor.getBoundingClientRect();
   menu.style.top = `${Math.min(r.bottom + 4, window.innerHeight - 140)}px`;
   menu.style.left = `${Math.min(r.left, window.innerWidth - 220)}px`;
@@ -175,7 +176,7 @@ function projectMenu(anchor, p) {
     if (action === "rename") renameProject(p);
     if (action === "reveal") api().project_reveal(p.id);
     if (action === "remove") {
-      const ok = await confirmDialog("Projekt entfernen?", `„${p.name}“ wird nur aus der Liste entfernt. Die Dateien bleiben unberührt.`, "Entfernen");
+      const ok = await confirmDialog(t("project.removeTitle"), t("project.removeText", { name: p.name }), t("project.removeOk"));
       if (ok) applyState(await api().project_remove(p.id));
     }
   };
@@ -185,11 +186,11 @@ document.addEventListener("click", (e) => { if (!e.target.closest(".menu, .more"
 
 async function renameProject(p) {
   const result = await dialog({
-    title: "Projekt umbenennen",
-    body: `<div class="field"><label>Name</label><input id="dlg-name" value="${esc(p.name)}" maxlength="60"></div><div class="err" id="dlg-err"></div>`,
+    title: t("project.renameTitle"),
+    body: `<div class="field"><label>${esc(t("project.name"))}</label><input id="dlg-name" value="${esc(p.name)}" maxlength="60"></div><div class="err" id="dlg-err"></div>`,
     actions: [
-      { label: "Abbrechen", value: false },
-      { label: "Speichern", kind: "primary", value: true, onClick: async () => {
+      { label: t("common.cancel"), value: false },
+      { label: t("common.save"), kind: "primary", value: true, onClick: async () => {
         const res = await api().project_rename(p.id, $("#dlg-name").value);
         if (!res.ok) { $("#dlg-err").textContent = res.error; return false; }
         applyState(res);
@@ -202,9 +203,9 @@ async function renameProject(p) {
 async function addProject() {
   const res = await api().project_pick();
   if (res.cancelled) return;
-  if (!res.ok) { toast(res.error || "Der Ordner konnte nicht hinzugefügt werden.", "err"); return; }
+  if (!res.ok) { toast(res.error || t("project.addFailed"), "err"); return; }
   applyState(res);
-  toast("Projekt hinzugefügt.");
+  toast(t("project.added"));
 }
 
 /* ------------------------------------------------------------------ terminal sessions */
@@ -219,7 +220,7 @@ async function openProject(p) { return openSession({ id: p.id, name: p.name, pat
 
 async function openSession(project, kind) {
   if (!S.setup || !S.setup.ready) {
-    toast("Bitte zuerst die Einrichtung abschließen.", "warn");
+    toast(t("session.setupFirst"), "warn");
     openSetup();
     return;
   }
@@ -230,10 +231,10 @@ async function openSession(project, kind) {
   node.dataset.local = local;
   node.innerHTML = `
     <div class="session-head">
-      ${icon("terminal")}<span class="title">${esc(title)}</span><span class="path">${esc(project ? project.path : "Skript-Demo, kein API-Aufruf")}</span>
+      ${icon("terminal")}<span class="title">${esc(title)}</span><span class="path">${esc(project ? project.path : t("session.demoPath"))}</span>
       <span class="spacer"></span>
-      <button class="btn ghost small restart">${icon("refresh")}Neu starten</button>
-      <button class="btn ghost small close">${icon("close")}Beenden</button>
+      <button class="btn ghost small restart">${icon("refresh")}${esc(t("session.restart"))}</button>
+      <button class="btn ghost small close">${icon("close")}${esc(t("session.end"))}</button>
     </div>
     <div class="term-wrap"><div class="term"></div></div>`;
   $("#view-sessions").appendChild(node);
@@ -241,7 +242,7 @@ async function openSession(project, kind) {
   const tab = document.createElement("button");
   tab.className = "tab";
   tab.dataset.tab = local;
-  tab.innerHTML = `<span class="state"></span><span class="label">${esc(title)}</span><span class="close" title="Schließen">${icon("close")}</span>`;
+  tab.innerHTML = `<span class="state"></span><span class="label">${esc(title)}</span><span class="close" title="${esc(t("session.closeTab"))}">${icon("close")}</span>`;
   $("#tabs").appendChild(tab);
 
   const term = new Terminal({
@@ -278,7 +279,7 @@ async function startBackend(sess) {
   if (!res.ok) {
     disposeSession(sess);
     if (res.error === "setup_required") { openSetup(); return; }
-    toast(res.error || "Die Sitzung konnte nicht gestartet werden.", "err");
+    toast(res.error || t("session.startFailed"), "err");
     return;
   }
   sess.backendId = res.session_id;
@@ -304,7 +305,7 @@ async function restartSession(sess) {
 
 async function closeSession(sess) {
   if (sess.alive) {
-    const ok = await confirmDialog("Sitzung beenden?", "Der Agent wird beendet. Nicht gespeicherte Arbeit im Terminal geht verloren.", "Beenden");
+    const ok = await confirmDialog(t("session.endTitle"), t("session.endText"), t("session.endOk"));
     if (!ok) return;
   }
   disposeSession(sess);
@@ -336,7 +337,7 @@ async function pasteInto(sess) {
 }
 async function openLink(uri) {
   const ok = await api().open_url(uri);
-  if (!ok) { api().clipboard_write(uri); toast("Link in die Zwischenablage kopiert.", "warn"); }
+  if (!ok) { api().clipboard_write(uri); toast(t("session.linkCopied"), "warn"); }
 }
 
 function handleExit(sess, payload) {
@@ -351,9 +352,9 @@ function handleExit(sess, payload) {
   $(".ended-banner", sess.node)?.remove();
   const banner = document.createElement("div");
   banner.className = "ended-banner";
-  banner.innerHTML = `<span>Sitzung beendet${payload.code ? ` (Code ${payload.code})` : ""}.</span><button class="btn ghost small diag">${icon("copy")}Diagnose kopieren</button><button class="btn primary small restart2">${icon("refresh")}Neu starten</button>`;
+  banner.innerHTML = `<span>${esc(payload.code ? t("session.endedCode", { code: payload.code }) : t("session.ended") + ".")}</span><button class="btn ghost small diag">${icon("copy")}${esc(t("session.copyDiag"))}</button><button class="btn primary small restart2">${icon("refresh")}${esc(t("session.restart"))}</button>`;
   $(".restart2", banner).onclick = () => restartSession(sess);
-  $(".diag", banner).onclick = async () => { await api().clipboard_write(await api().diagnostics()); toast("Diagnose kopiert."); };
+  $(".diag", banner).onclick = async () => { await api().clipboard_write(await api().diagnostics()); toast(t("session.diagCopied")); };
   $(".term-wrap", sess.node).appendChild(banner);
 }
 
@@ -370,18 +371,18 @@ window.sacaEvent = (name, payload) => {
   } else if (name === "update_progress") {
     const pct = payload.total ? Math.round((payload.done / payload.total) * 100) : 0;
     $("#update-bar").style.width = `${pct}%`;
-    $("#update-status").textContent = `Lade herunter … ${pct} %`;
+    $("#update-status").textContent = t("upd.downloading", { pct });
   } else if (name === "update_ready") {
-    $("#update-status").textContent = "Installer gestartet. Das Fenster schließt sich.";
+    $("#update-status").textContent = t("upd.started");
   } else if (name === "update_failed") {
     $("#update-progress").classList.add("hidden");
     $("#btn-update-install").disabled = false;
-    $("#update-status").textContent = "Update fehlgeschlagen.";
+    $("#update-status").textContent = t("upd.failed");
     toast(payload.error, "err");
   } else if (name === "github_done") {
     if (payload.ok) {
       applyState(payload);
-      toast(`GitHub verbunden als ${payload.settings.github_login}.`);
+      toast(t("gh.connected", { name: payload.settings.github_login }));
     } else {
       toast(payload.error, "err");
       renderGithub();
@@ -391,7 +392,7 @@ window.sacaEvent = (name, payload) => {
   } else if (name === "setup_done") {
     S.setupBusy = null;
     const afterWsl = payload.ok && payload.step === "wsl_install";
-    toast(payload.ok ? "Schritt abgeschlossen." : "Der Schritt ist fehlgeschlagen. Details im Protokoll.", payload.ok ? "" : "err");
+    toast(payload.ok ? t("setup.stepDone") : t("setup.stepFailed"), payload.ok ? "" : "err");
     runSetupCheck().then(() => {
       if (afterWsl && S.setup && S.setup.items.some((i) => i.action === "reboot")) runStep("wsl", "reboot");
     });
@@ -409,16 +410,16 @@ function appendLog(line) {
 function openSetup() { $("#setup").classList.remove("hidden"); runSetupCheck(); }
 function closeSetup() { $("#setup").classList.add("hidden"); }
 
-const ACTION_LABEL = { wsl_install: "WSL installieren", reboot: "Jetzt neu starten", distro_install: "Ubuntu installieren", packages: "Installieren", saca: "Installieren" };
+const actionLabel = (action) => ({ wsl_install: t("setup.wsl_install"), reboot: t("setup.reboot"), distro_install: t("setup.distro_install"), packages: t("setup.packages"), saca: t("setup.saca") }[action]);
 
 async function runSetupCheck() {
-  $("#setup-sub").textContent = "Ich prüfe, was auf diesem Computer fehlt …";
-  setPill("", "Prüfe …");
+  $("#setup-sub").textContent = t("setup.checking");
+  setPill("", t("pill.checking"));
   let res;
-  try { res = await api().setup_check(); } catch (e) { setPill("err", "Prüfung fehlgeschlagen"); return; }
+  try { res = await api().setup_check(); } catch (e) { setPill("err", t("pill.failed")); return; }
   S.setup = res;
   renderSetup();
-  setPill(res.ready ? "ok" : "todo", res.ready ? "Bereit" : "Einrichtung nötig");
+  setPill(res.ready ? "ok" : "todo", res.ready ? t("pill.ready") : t("pill.todo"));
   renderSettings();
   return res;
 }
@@ -431,32 +432,32 @@ function renderSetup() {
     const busy = S.setupBusy === it.id;
     const li = document.createElement("li");
     li.className = `step ${busy ? "busy" : it.status}`;
-    const label = it.id === "saca" && it.detail.startsWith("Update") ? "Aktualisieren" : ACTION_LABEL[it.action];
+    const label = it.id === "saca" && it.detail.startsWith("Update") ? t("setup.update") : actionLabel(it.action);
     li.innerHTML = `<span class="mark">${icon("check")}</span><div class="grow"><div class="t">${esc(it.title)}</div><div class="d">${esc(it.detail)}</div></div>
-      ${it.action && !busy ? `<button class="btn primary small">${esc(label || "Beheben")}</button>` : ""}`;
+      ${it.action && !busy ? `<button class="btn primary small">${esc(label || t("setup.fix"))}</button>` : ""}`;
     const btn = $("button", li);
     if (btn) btn.onclick = () => runStep(it.id, it.action);
     list.appendChild(li);
   });
   $("#setup-done").disabled = !res.ready;
   $("#setup-sub").textContent = res.ready
-    ? "Alles bereit. Du kannst loslegen."
-    : "Ein paar Dinge müssen noch eingerichtet werden. Das geht mit einem Klick pro Schritt.";
+    ? t("setup.allReady")
+    : t("setup.todo");
 }
 
 async function runStep(itemId, action) {
   if (S.setupBusy) return;
   if (action === "reboot") {
-    const ok = await confirmDialog("Windows neu starten?", "Windows startet in 30 Sekunden neu. Speichere vorher deine Arbeit in anderen Programmen. Danach öffnest du den Launcher wieder, die Einrichtung geht dort weiter.", "Neu starten");
-    if (ok && (await api().restart_windows())) toast("Windows startet gleich neu. Abbrechen: Eingabeaufforderung, shutdown /a", "warn");
-    else if (ok) toast("Der Neustart konnte nicht ausgelöst werden. Bitte Windows selbst neu starten.", "err");
+    const ok = await confirmDialog(t("setup.rebootTitle"), t("setup.rebootText"), t("setup.rebootOk"));
+    if (ok && (await api().restart_windows())) toast(t("setup.rebootSoon"), "warn");
+    else if (ok) toast(t("setup.rebootFailed"), "err");
     return;
   }
   S.setupBusy = itemId;
   $("#setup-log").textContent = "";
   renderSetup();
   const res = await api().setup_run(action);
-  if (!res.started) { S.setupBusy = null; toast(res.error || "Konnte nicht starten.", "err"); renderSetup(); }
+  if (!res.started) { S.setupBusy = null; toast(res.error || t("setup.cantStart"), "err"); renderSetup(); }
 }
 
 function setPill(kind, text) {
@@ -478,25 +479,27 @@ function renderSettings() {
   $("#set-font").value = st.font_size;
   $("#font-label").textContent = `${st.font_size} px`;
   const distro = $("#set-distro");
+  const langSel = $("#set-lang");
+  langSel.innerHTML = Object.keys(I18N).map((l) => `<option value="${l}" ${l === LANG ? "selected" : ""}>${esc(I18N[l]["lang.name"])}</option>`).join("");
   const names = S.setup ? S.setup.distros : [];
   distro.innerHTML = names.length
     ? names.map((n) => `<option ${n === (S.setup.distro || st.distro) ? "selected" : ""}>${esc(n)}</option>`).join("")
-    : "<option>keine gefunden</option>";
+    : `<option>${esc(t("wsl.none"))}</option>`;
   distro.disabled = !names.length;
   const keys = $("#key-list");
   keys.innerHTML = "";
   if (!S.state.keys.length) {
-    keys.innerHTML = `<div class="row"><span class="grow hint">Noch kein Schlüssel hinterlegt. Ohne Schlüssel fragt der Agent beim Start danach.</span></div>`;
+    keys.innerHTML = `<div class="row"><span class="grow hint">${esc(t("keys.none"))}</span></div>`;
   }
   S.state.keys.forEach((k) => {
     const row = document.createElement("div");
     row.className = `row${k.active ? " active" : ""}`;
-    row.innerHTML = `<span class="radio" title="Aktiv verwenden"></span>
-      <div class="grow"><div class="title">${esc(k.name)}${k.active ? ' <span class="tag">aktiv</span>' : ""}</div><div class="meta">sk-ant-••••${esc(k.last4)}</div></div>
-      <button class="iconbtn" title="Entfernen">${icon("trash")}</button>`;
+    row.innerHTML = `<span class="radio" title="${esc(t("keys.activate"))}"></span>
+      <div class="grow"><div class="title">${esc(k.name)}${k.active ? ` <span class="tag">${esc(t("keys.active"))}</span>` : ""}</div><div class="meta">sk-ant-••••${esc(k.last4)}</div></div>
+      <button class="iconbtn" title="${esc(t("keys.remove"))}">${icon("trash")}</button>`;
     $(".radio", row).onclick = async () => applyState(await api().key_activate(k.id));
     $(".iconbtn", row).onclick = async () => {
-      const ok = await confirmDialog("Schlüssel entfernen?", `„${k.name}“ wird aus dem Windows-Anmeldeinformationsspeicher gelöscht. Den Schlüssel selbst widerrufst du in der Anthropic Console.`, "Entfernen");
+      const ok = await confirmDialog(t("keys.removeTitle"), t("keys.removeText", { name: k.name }), t("keys.remove"));
       if (ok) applyState(await api().key_remove(k.id));
     };
     keys.appendChild(row);
@@ -507,13 +510,13 @@ async function renderGithub() {
   const st = S.state.settings;
   const status = await api().github_status();
   const connected = status.connected;
-  $("#gh-title").textContent = connected ? `Verbunden als ${st.github_login || "?"}` : "Nicht verbunden";
+  $("#gh-title").textContent = connected ? t("gh.connectedAs", { name: st.github_login || "?" }) : t("gh.notConnected");
   const scope = st.github_kind === "cli"
-    ? "CLI-Login, gilt für alle deine Repositories"
-    : "eigenes Token";
+    ? t("gh.scopeCli")
+    : t("gh.scopeToken");
   $("#gh-meta").textContent = connected
-    ? `${scope} · Zugang für den Agenten ist ${st.github ? "an" : "aus"}`
-    : (status.cli ? "GitHub-CLI gefunden" : "GitHub-CLI nicht gefunden: Token eingeben oder gh installieren");
+    ? t("gh.accessIs", { scope, state: st.github ? t("gh.on") : t("gh.off") })
+    : (status.cli ? t("gh.cliFound") : t("gh.cliMissing"));
   $("#gh-row").classList.toggle("active", connected && !!st.github);
   $("#btn-gh-disconnect").classList.toggle("hidden", !connected);
   $("#btn-gh-cli").disabled = !status.cli;
@@ -527,7 +530,7 @@ async function githubFromCli() {
   const res = await api().github_from_cli();
   if (!res.ok) { toast(res.error, "err"); return; }
   applyState(res);
-  toast(`GitHub verbunden als ${res.settings.github_login}.`);
+  toast(t("gh.connected", { name: res.settings.github_login }));
 }
 
 async function githubLogin() {
@@ -535,50 +538,50 @@ async function githubLogin() {
   if (!res.ok) { toast(res.error, "err"); return; }
   if (res.done) {
     applyState(res);
-    toast(`GitHub verbunden als ${res.settings.github_login}.`);
+    toast(t("gh.connected", { name: res.settings.github_login }));
     return;
   }
-  $("#gh-meta").textContent = "Warte auf die Anmeldung im Konsolenfenster …";
-  toast("Anmeldung im neuen Fenster abschließen. Die Verbindung wird danach automatisch übernommen.");
+  $("#gh-meta").textContent = t("gh.waiting");
+  toast(t("gh.loginHint"));
 }
 
 async function githubToken() {
   await dialog({
-    title: "GitHub-Token eingeben",
-    body: `<div class="field"><label>Token (github_pat_… oder ghp_…)</label><div class="eye"><input id="dlg-gh" type="password" placeholder="github_pat_…" autocomplete="off" spellcheck="false"><button class="iconbtn" id="dlg-eye" type="button">${icon("eye")}</button></div></div>
-      <p class="hint">Empfohlen: fein granuliertes Token, nur ausgewählte Repositories, Rechte „Contents“ und „Pull requests“ (lesen und schreiben). Es wird im Windows-Anmeldeinformationsspeicher abgelegt.</p><div class="err" id="dlg-err"></div>`,
+    title: t("gh.tokenTitle"),
+    body: `<div class="field"><label>${esc(t("gh.tokenLabel"))}</label><div class="eye"><input id="dlg-gh" type="password" placeholder="github_pat_…" autocomplete="off" spellcheck="false"><button class="iconbtn" id="dlg-eye" type="button">${icon("eye")}</button></div></div>
+      <p class="hint">${esc(t("gh.tokenHint"))}</p><div class="err" id="dlg-err"></div>`,
     actions: [
-      { label: "Abbrechen", value: false },
-      { label: "Speichern", kind: "primary", value: true, onClick: async () => {
+      { label: t("common.cancel"), value: false },
+      { label: t("common.save"), kind: "primary", value: true, onClick: async () => {
         const res = await api().github_set_token($("#dlg-gh").value);
         $("#dlg-gh").value = "";
         if (!res.ok) { $("#dlg-err").textContent = res.error; return false; }
         applyState(res);
-        toast(`GitHub verbunden als ${res.settings.github_login}.`);
+        toast(t("gh.connected", { name: res.settings.github_login }));
       } },
     ],
   });
 }
 
 async function githubDisconnect() {
-  const ok = await confirmDialog("GitHub trennen?", "Das Token wird aus dem Windows-Anmeldeinformationsspeicher gelöscht. Widerrufen kannst du es auf GitHub unter Settings › Developer settings.", "Trennen");
+  const ok = await confirmDialog(t("gh.disconnectTitle"), t("gh.disconnectText"), t("gh.disconnect"));
   if (ok) applyState(await api().github_disconnect());
 }
 
 async function addKey() {
   await dialog({
-    title: "API-Schlüssel hinzufügen",
-    body: `<div class="field"><label>Name</label><input id="dlg-key-name" value="Mein Schlüssel" maxlength="40"></div>
-      <div class="field"><label>Schlüssel (beginnt mit sk-ant-)</label><div class="eye"><input id="dlg-key" type="password" placeholder="sk-ant-…" autocomplete="off" spellcheck="false"><button class="iconbtn" id="dlg-eye" type="button">${icon("eye")}</button></div></div>
-      <p class="hint">Der Schlüssel wird im Windows-Anmeldeinformationsspeicher abgelegt und nie in einer Datei gespeichert.</p><div class="err" id="dlg-err"></div>`,
+    title: t("keys.addTitle"),
+    body: `<div class="field"><label>${esc(t("project.name"))}</label><input id="dlg-key-name" value="${esc(t("keys.defaultName"))}" maxlength="40"></div>
+      <div class="field"><label>${esc(t("keys.keyLabel"))}</label><div class="eye"><input id="dlg-key" type="password" placeholder="sk-ant-…" autocomplete="off" spellcheck="false"><button class="iconbtn" id="dlg-eye" type="button">${icon("eye")}</button></div></div>
+      <p class="hint">${esc(t("keys.dlgHint"))}</p><div class="err" id="dlg-err"></div>`,
     actions: [
-      { label: "Abbrechen", value: false },
-      { label: "Speichern", kind: "primary", value: true, onClick: async () => {
+      { label: t("common.cancel"), value: false },
+      { label: t("common.save"), kind: "primary", value: true, onClick: async () => {
         const res = await api().key_add($("#dlg-key-name").value, $("#dlg-key").value);
         $("#dlg-key").value = "";
         if (!res.ok) { $("#dlg-err").textContent = res.error; return false; }
         applyState(res);
-        toast("Schlüssel gespeichert.");
+        toast(t("keys.saved"));
       } },
     ],
   });
@@ -587,6 +590,7 @@ async function addKey() {
 function bindSettings() {
   $("#set-model").onchange = (e) => saveSettings({ model: e.target.value });
   $("#set-budget").onchange = (e) => saveSettings({ budget: e.target.value });
+  $("#set-lang").onchange = (e) => changeLanguage(e.target.value);
   $("#set-autonomous").onchange = (e) => saveSettings({ autonomous: e.target.checked });
   $("#set-domains").onchange = (e) => saveSettings({ allowed_domains: e.target.value });
   $("#set-github").onchange = (e) => saveSettings({ github: e.target.checked });
@@ -605,7 +609,7 @@ function bindSettings() {
   $("#btn-update-check").onclick = () => checkUpdate(false);
   $("#btn-update-install").onclick = installUpdate;
   $("#btn-open-data").onclick = () => api().open_data_dir();
-  $("#btn-diagnostics").onclick = async () => { await api().clipboard_write(await api().diagnostics()); toast("Diagnose kopiert."); };
+  $("#btn-diagnostics").onclick = async () => { await api().clipboard_write(await api().diagnostics()); toast(t("session.diagCopied")); };
   document.body.addEventListener("click", (e) => {
     const link = e.target.closest("a[data-url]");
     if (link) { e.preventDefault(); api().open_url(link.dataset.url); }
@@ -618,25 +622,25 @@ function bindSettings() {
 async function checkUpdate(silent = false) {
   const btn = $("#btn-update-check");
   btn.disabled = true;
-  $("#update-status").textContent = "Suche …";
+  $("#update-status").textContent = t("upd.searching");
   const res = await api().update_check();
   btn.disabled = false;
   const box = $("#update-box");
   if (!res.ok) {
     box.classList.add("hidden");
-    $("#update-status").innerHTML = `Installierte Version: <span id="update-current">${esc(S.state.version)}</span>`;
+    $("#update-status").innerHTML = `${esc(t("upd.installed"))}<span id="update-current">${esc(S.state.version)}</span>`;
     if (!silent) toast(res.error, "warn");
     return;
   }
   if (!res.update) {
     box.classList.add("hidden");
-    $("#update-status").innerHTML = `Du bist auf dem neuesten Stand (<span id="update-current">${esc(S.state.version)}</span>).`;
+    $("#update-status").innerHTML = `${esc(t("upd.latest"))}<span id="update-current">${esc(S.state.version)}</span>).`;
     return;
   }
   const u = res.update;
-  $("#update-status").textContent = `Neue Version verfügbar: ${u.version}`;
-  $("#update-title").textContent = `Version ${u.version}${u.prerelease ? " (Vorabversion)" : ""}`;
-  $("#update-meta").textContent = `${u.name}${u.size ? " · " + (u.size / 1048576).toFixed(1) + " MB" : ""}${u.sha256 ? " · Prüfsumme wird geprüft" : ""}`;
+  $("#update-status").textContent = t("upd.available", { v: u.version });
+  $("#update-title").textContent = t("upd.version", { v: u.version }) + (u.prerelease ? t("upd.pre") : "");
+  $("#update-meta").textContent = `${u.name}${u.size ? " · " + (u.size / 1048576).toFixed(1) + " MB" : ""}${u.sha256 ? t("upd.checksum") : ""}`;
   $("#update-notes").textContent = u.notes || "";
   $("#update-notes").classList.toggle("hidden", !u.notes);
   box.classList.remove("hidden");
@@ -644,15 +648,51 @@ async function checkUpdate(silent = false) {
 
 async function installUpdate() {
   const ok = await confirmDialog(
-    "Update installieren?",
-    `Der Installer wird heruntergeladen und gestartet, dieses Fenster schließt sich dabei.${S.sessions.size ? " Offene Sitzungen werden beendet." : ""}`,
-    "Installieren",
+    t("upd.confirmTitle"),
+    t("upd.confirmText") + (S.sessions.size ? t("upd.confirmSessions") : ""),
+    t("upd.confirmOk"),
   );
   if (!ok) return;
   $("#btn-update-install").disabled = true;
   $("#update-progress").classList.remove("hidden");
   const res = await api().update_install();
   if (!res.ok) { toast(res.error, "err"); $("#btn-update-install").disabled = false; }
+}
+
+/* Switch the display language: saved in the settings, all static texts and lists are redrawn. */
+async function changeLanguage(lang) {
+  const res = await api().settings_update({ lang });
+  if (!res.ok) { toast(res.error, "err"); return; }
+  S.state = res;
+  refreshTexts();
+  if (S.setup) runSetupCheck(); // step texts come from the Python side
+}
+
+function refreshTexts() {
+  setLang(S.state.settings.lang);
+  applyI18n();
+  renderProjects();
+  renderSettings();
+  if (S.setup) { renderSetup(); setPill(S.setup.ready ? "ok" : "todo", S.setup.ready ? t("pill.ready") : t("pill.todo")); }
+  else setPill("", t("pill.checking"));
+  if (!$("#update-current") || $("#update-box").classList.contains("hidden")) {
+    $("#update-status").innerHTML = `${esc(t("upd.installed"))}<span id="update-current">${esc(S.state.version)}</span>`;
+  }
+}
+
+/* First start: ask once which language to use (English is the default). */
+async function askLanguage() {
+  const body = `<p class="sub">${esc(I18N.en["lang.firstText"])} / ${esc(I18N.de["lang.firstText"])}</p>`;
+  const lang = await dialog({
+    title: `${I18N.en["lang.firstTitle"]} / ${I18N.de["lang.firstTitle"]}`,
+    body,
+    actions: [
+      { label: "English", kind: "primary", value: "en" },
+      { label: "Deutsch", kind: "primary", value: "de" },
+    ],
+    modal: true,
+  });
+  await changeLanguage(lang || "en");
 }
 
 async function saveSettings(changes) {
@@ -674,6 +714,8 @@ function applyState(res) {
 }
 
 async function init() {
+  setLang("en");
+  applyI18n();
   paintIcons();
   bindSettings();
   $$(".nav-item").forEach((n) => { n.onclick = () => go(n.dataset.page); });
@@ -689,10 +731,14 @@ async function init() {
     closeSetup();
     if (!S.state.keys.length) { go("settings"); addKey(); }
   };
-  $("#modal").addEventListener("mousedown", (e) => { if (e.target.id === "modal") $("#modal").classList.add("hidden"); });
+  $("#modal").addEventListener("mousedown", (e) => { if (e.target.id === "modal" && !$("#dialog").dataset.sticky) $("#modal").classList.add("hidden"); });
   window.addEventListener("resize", () => { const s = S.sessions.get(S.tab); if (s) fitSession(s); });
 
   applyState(await api().state());
+  setLang(S.state.settings.lang);
+  applyI18n();
+  refreshTexts();
+  if (!S.state.settings.lang) await askLanguage();
   checkUpdate(true);
   const start = await api().start_page();
   go(["projects", "settings", "about"].includes(start) ? start : "projects");

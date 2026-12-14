@@ -19,6 +19,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from .i18n import tr
 from .keystore import SERVICE
 
 ACCOUNT = "github-token"
@@ -46,12 +47,20 @@ def save_token(token: str, backend=None) -> None:
     token = token.strip()
     if not is_valid_token(token):
         raise GithubError(
-            "Das ist kein gültiges GitHub-Token (erwartet: github_pat_… oder ghp_…/gho_…)."
+            tr(
+                "That is not a valid GitHub token (expected: github_pat_… or ghp_…/gho_…).",
+                "Das ist kein gültiges GitHub-Token (erwartet: github_pat_… oder ghp_…/gho_…).",
+            )
         )
     try:
         (backend or _backend()).set_password(SERVICE, ACCOUNT, token)
     except Exception as exc:
-        raise GithubError("Der Windows-Anmeldeinformationsspeicher ist nicht verfügbar.") from exc
+        raise GithubError(
+            tr(
+                "The Windows Credential Manager is not available.",
+                "Der Windows-Anmeldeinformationsspeicher ist nicht verfügbar.",
+            )
+        ) from exc
 
 
 def get_token(backend=None) -> str | None:
@@ -136,12 +145,22 @@ def user_info(token: str, opener=urllib.request.urlopen) -> dict[str, Any]:
             data: Any = json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         if exc.code == 401:
-            raise GithubError("GitHub lehnt das Token ab (ungültig oder abgelaufen).") from None
-        raise GithubError(f"GitHub antwortet mit Fehler {exc.code}.") from None
+            raise GithubError(
+                tr(
+                    "GitHub rejects the token (invalid or expired).",
+                    "GitHub lehnt das Token ab (ungültig oder abgelaufen).",
+                )
+            ) from None
+        raise GithubError(
+            tr(
+                f"GitHub responded with error {exc.code}.",
+                f"GitHub antwortet mit Fehler {exc.code}.",
+            )
+        ) from None
     except (urllib.error.URLError, OSError, ValueError):
-        raise GithubError("GitHub ist nicht erreichbar.") from None
+        raise GithubError(tr("GitHub is not reachable.", "GitHub ist nicht erreichbar.")) from None
     login = data.get("login") if isinstance(data, dict) else None
     if not login:
-        raise GithubError("Unerwartete Antwort von GitHub.")
+        raise GithubError(tr("Unexpected response from GitHub.", "Unerwartete Antwort von GitHub."))
     user_id = data.get("id")
     return {"login": str(login), "id": user_id if isinstance(user_id, int) else None}
