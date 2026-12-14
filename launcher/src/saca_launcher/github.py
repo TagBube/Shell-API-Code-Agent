@@ -101,9 +101,9 @@ def token_from_cli(gh: str, run=subprocess.run) -> str | None:
     return token if proc.returncode == 0 and is_valid_token(token) else None
 
 
-def open_cli_login(gh: str, popen=subprocess.Popen) -> None:
-    """Open a console window with the browser login of the GitHub CLI."""
-    popen(
+def open_cli_login(gh: str, popen=subprocess.Popen) -> Any:
+    """Open a console window with the browser login of the GitHub CLI; returns the process."""
+    return popen(
         [gh, "auth", "login", "--hostname", "github.com", "--web", "--git-protocol", "https"],
         creationflags=CREATE_NEW_CONSOLE,
     )

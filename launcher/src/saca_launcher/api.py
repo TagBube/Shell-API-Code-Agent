@@ -410,14 +410,36 @@ class Api:
         return self._github_connected(token)
 
     def github_cli_login(self) -> dict[str, Any]:
+        """Log in with the GitHub CLI and take the login over as soon as it is done.
+        Already logged in: connect right away. Otherwise the result arrives as event
+        `github_done` when the console window closes."""
         gh = github.find_gh()
         if gh is None:
             return {"ok": False, "error": "Die GitHub-CLI (gh) ist nicht installiert."}
+        token = github.token_from_cli(gh)
+        if token is not None:
+            return {**self._github_connected(token), "done": True}
         try:
-            github.open_cli_login(gh)
+            proc = github.open_cli_login(gh)
         except OSError:
             return {"ok": False, "error": "Die GitHub-CLI konnte nicht gestartet werden."}
-        return {"ok": True}
+        threading.Thread(target=self._github_login_worker, args=(gh, proc), daemon=True).start()
+        return {"ok": True, "done": False}
+
+    def _github_login_worker(self, gh: str, proc: Any) -> None:
+        try:
+            proc.wait(timeout=900)
+        except Exception:
+            pass  # window left open: try anyway
+        token = github.token_from_cli(gh)
+        if token is None:
+            result: dict[str, Any] = {
+                "ok": False,
+                "error": "Die Anmeldung bei GitHub wurde nicht abgeschlossen.",
+            }
+        else:
+            result = self._github_connected(token)
+        self._emit("github_done", result)
 
     def github_set_token(self, token: str) -> dict[str, Any]:
         token = (token or "").strip()

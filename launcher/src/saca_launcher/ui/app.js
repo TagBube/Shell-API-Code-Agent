@@ -378,6 +378,14 @@ window.sacaEvent = (name, payload) => {
     $("#btn-update-install").disabled = false;
     $("#update-status").textContent = "Update fehlgeschlagen.";
     toast(payload.error, "err");
+  } else if (name === "github_done") {
+    if (payload.ok) {
+      applyState(payload);
+      toast(`GitHub verbunden als ${payload.settings.github_login}.`);
+    } else {
+      toast(payload.error, "err");
+      renderGithub();
+    }
   } else if (name === "setup_log") {
     appendLog(payload.line);
   } else if (name === "setup_done") {
@@ -522,7 +530,13 @@ async function githubFromCli() {
 async function githubLogin() {
   const res = await api().github_cli_login();
   if (!res.ok) { toast(res.error, "err"); return; }
-  toast("Anmeldung im neuen Fenster abschließen, dann „Von GitHub-CLI übernehmen“.");
+  if (res.done) {
+    applyState(res);
+    toast(`GitHub verbunden als ${res.settings.github_login}.`);
+    return;
+  }
+  $("#gh-meta").textContent = "Warte auf die Anmeldung im Konsolenfenster …";
+  toast("Anmeldung im neuen Fenster abschließen. Die Verbindung wird danach automatisch übernommen.");
 }
 
 async function githubToken() {

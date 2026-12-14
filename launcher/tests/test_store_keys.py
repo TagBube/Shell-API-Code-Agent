@@ -184,3 +184,53 @@ def test_github_whoami_hides_token_in_errors():
             return False
 
     assert github.whoami(token, opener=lambda r, timeout: Resp(b'{"login": "octo"}')) == "octo"
+
+
+def test_cli_login_takes_over_after_the_window_closes(tmp_path, monkeypatch):
+    from saca_launcher import api as api_mod
+    from saca_launcher import github
+
+    token = "gho_" + "m" * 36
+    calls = {"n": 0}
+
+    def token_from_cli(gh):
+        calls["n"] += 1
+        return None if calls["n"] == 1 else token  # not logged in before, logged in after
+
+    class Proc:
+        def wait(self, timeout=None):
+            return 0
+
+    events = []
+    monkeypatch.setattr(github, "find_gh", lambda: "gh")
+    monkeypatch.setattr(github, "token_from_cli", token_from_cli)
+    monkeypatch.setattr(github, "open_cli_login", lambda gh: Proc())
+    monkeypatch.setattr(github, "whoami", lambda t: "octo")
+    monkeypatch.setattr(github, "save_token", lambda t: None)
+    monkeypatch.setattr(github, "get_token", lambda: token)
+    api = api_mod.Api(Store(tmp_path / "cfg"))
+    monkeypatch.setattr(api, "_emit", lambda name, payload: events.append((name, payload)))
+    monkeypatch.setattr(
+        api_mod.threading,
+        "Thread",
+        lambda target, args, daemon: type("T", (), {"start": lambda self: target(*args)})(),
+    )
+    res = api.github_cli_login()
+    assert res == {"ok": True, "done": False}
+    name, payload = events[-1]
+    assert name == "github_done" and payload["ok"]
+    assert payload["settings"]["github_login"] == "octo"
+
+
+def test_cli_login_when_already_logged_in_connects_directly(tmp_path, monkeypatch):
+    from saca_launcher import api as api_mod
+    from saca_launcher import github
+
+    monkeypatch.setattr(github, "find_gh", lambda: "gh")
+    monkeypatch.setattr(github, "token_from_cli", lambda gh: "gho_" + "n" * 36)
+    monkeypatch.setattr(github, "whoami", lambda t: "octo")
+    monkeypatch.setattr(github, "save_token", lambda t: None)
+    monkeypatch.setattr(github, "get_token", lambda: None)
+    api = api_mod.Api(Store(tmp_path / "cfg"))
+    res = api.github_cli_login()
+    assert res["ok"] and res["done"] and res["settings"]["github_login"] == "octo"
