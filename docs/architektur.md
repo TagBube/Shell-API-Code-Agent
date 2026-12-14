@@ -8,14 +8,15 @@ Stand: nach Meilenstein 5. Leitidee: eine dünne Terminal-Schicht über `ClaudeS
 |---|---|
 | `cli.py` | Einstieg: Unterbefehle (`add`, `list`, `remove`, `demo`, `version`), Projekt auflösen, Key holen, Vertrauensabfrage, Sandbox-Prüfung, REPL starten |
 | `auth.py` | Key finden (Env, `keyring`, Abfrage), Format prüfen, Env für den Agent-Prozess bereinigen, Key aus Texten entfernen, Wächter für `apiKeySource` |
-| `config.py` | Konstanten (Modelle, Budget), Projekt-Shortcuts und Vertrauensliste in `~/.config/saca/` (`SACA_CONFIG_DIR` überschreibt) |
+| `config.py` | Konstanten (Modelle, Budget, Netzliste), Umgebungsvariablen (`SACA_MODEL`, `SACA_BUDGET_USD`, `SACA_AUTONOMOUS`, `SACA_GITHUB`, `SACA_ALLOWED_DOMAINS`, `SACA_GIT_NAME/EMAIL`), Projekt-Shortcuts und Vertrauensliste in `~/.config/saca/` (`SACA_CONFIG_DIR` überschreibt) |
 | `agent.py` | **SDK-Adapter**: eigene Event-Typen, `translate()` (SDK-Nachricht zu Events), `SdkBackend` (baut `ClaudeAgentOptions`), `Session` (Auth-Wächter, Budget, Fehler ohne Key), Sitzungsliste |
-| `permissions.py` | `PermissionManager` (`can_use_tool`, `AskUserQuestion`, Pfadwächter), `git push`-Hook, `TerminalPrompter`, Vertrauens-Dateiliste |
+| `permissions.py` | `PermissionManager` (`can_use_tool`, `AskUserQuestion`, Pfadwächter, Sitzungsfreigaben nach Befehlsanfang, Modus „Autonom“), Push- und `gh`-Geländer (`PreToolUse`), `TerminalPrompter`, Vertrauens-Dateiliste |
+| `keyboard.py` | Ctrl+C während einer Antwort als Taste lesen (Signaltasten des Terminals aus), damit der Agent-Prozess in derselben Prozessgruppe kein SIGINT bekommt |
 | `sandbox.py` | Prüft `bubblewrap` und `socat` (Linux) mit verständlicher Meldung |
 | `costs.py` | `CostTracker`: Sitzungsbudget, 80-%-Warnung, Sperre bei 100 %, Modellzeilen für `/cost` |
-| `repl.py` | Eingabeschleife (`prompt_toolkit`), Statuszeile mit Balken, Streaming-Ausgabe, Ctrl+C = `interrupt()` |
+| `repl.py` | Eingabeschleife (`prompt_toolkit`), Statuszeile mit Balken und Schaltern, Streaming-Ausgabe, Ctrl+C = `interrupt()` |
 | `ui.py` | Darstellung (`rich`): Theme, Banner, Tool-Zeilen, Rückfragen, Tabellen, Balken |
-| `commands/` | `registry.py` (Dispatch, Kontext) und `builtin.py` (`/help /model /clear /cost /status /budget /compact /resume /exit`) |
+| `commands/` | `registry.py` (Dispatch, Kontext) und `builtin.py` (`/help /model /clear /cost /status /budget /compact /resume /autonom /exit`) |
 | `demo.py` | Skript-Backend für `saca demo`: echte Oberfläche und Rückfragen, kein Modell, kein Netz |
 
 ## Datenfluss

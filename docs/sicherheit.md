@@ -1,6 +1,6 @@
 # Sicherheit
 
-Grundlage: Projektauftrag Abschnitt 3.3, 3.3a, 3.3b. Stand: Meilenstein 8 (14.12.2026). Alle Schutzschichten sind per Test (Fake-Backend) abgesichert, aber noch nicht mit echtem Key bestätigt.
+Grundlage: Projektauftrag Abschnitt 3.3, 3.3a, 3.3b. Stand: 0.2.5 (14.12.2026). Alle Schutzschichten sind per Test (Fake-Backend) abgesichert, aber noch nicht mit echtem Key bestätigt.
 
 ## Schichten
 | Schicht | Schutz | Grenze |
@@ -27,8 +27,8 @@ Weitere Entscheidungen:
 - Das GitHub-Token liegt im Windows-Anmeldeinformationsspeicher (`saca-launcher` / `github-token`). Gespeichert wird nur der Login-Name. Ein `GH_TOKEN` aus der Windows-Umgebung wird nie von selbst an WSL weitergegeben.
 - Die Exe ist nicht signiert; Quelle prüfen, bevor man sie startet.
 
-## Noch nicht geprüft
-Es fehlt der Test mit echtem Key: Sandbox gegen echte Ausbrüche, `env` im Agenten, `git push`-Hook im echten Ablauf, Login-Fallback. Die Schritte mit erwarteten Ergebnissen stehen in `realtest.md`. Bis dahin gilt die Sicherheit nur für die Logik als geprüft, nicht für die Sandbox selbst.
+## Mit echtem Key geprüft (14.12.2026, 0.2.5)
+Key in der Sandbox unsichtbar, strikte Netzliste (`403`), Push-Geländer (`main`, Force, Löschen), `gh`-Geländer (Merge, Branch löschen per API, mit Dummy-Zielen), Ctrl+C ohne Absturz. Einzelheiten und offene Punkte (z. B. Nr. 24, 31): `realtest.md`.
 
 ## Bekannte Lücken
 - Weitere Datei-Zugriffe der Sandbox (z. B. Lesen von `~/.ssh`) sind nicht eingeschränkt. Mögliche Härtung: `sandbox.filesystem.denyRead`. Offen, ob gewünscht.

@@ -1,6 +1,6 @@
 # Realtest mit echtem API-Key
 
-Ziel: alles prüfen, was bisher nur mit Fake-Client und Skript getestet ist. Erst danach gelten Meilenstein 2 bis 5 als bestätigt. Ergebnisse unten eintragen.
+Ziel: alles prüfen, was bisher nur mit Fake-Client und Skript getestet ist. Ergebnisse unten eintragen. Die Punkte 1–20 sind im Realtest vom 14.12.2026 nicht einzeln protokolliert worden; Start, Streaming, Kosten, Rückfragen und Key-Schutz liefen dabei ohne Befund.
 
 ## Vorbereitung
 1. In der Anthropic Console ein **Ausgabenlimit** für den Workspace setzen (z. B. 5 $) und automatisches Nachkaufen ausgeschaltet lassen.
@@ -34,23 +34,26 @@ Ziel: alles prüfen, was bisher nur mit Fake-Client und Skript getestet ist. Ers
 | 20 | `saca` ohne Key und ohne Terminal (`saca </dev/null`) | Meldung „Kein API-Key", kein Hängen | |
 
 ## Zusätzlich ab 0.2.0 (Autonom, Netz, GitHub)
+Stand nach dem Realtest vom 14.12.2026 (0.2.1 bis 0.2.5, Agent mit Sonnet 5.5). Verlauf und Befunde: `entscheidungen.md`.
+
 | # | Test | Erwartung | Ergebnis |
 |---|---|---|---|
-| 21 | Ohne „Autonom“: `pytest` mit `s` erlauben, danach `pytest -k x` | zweiter Befehl ohne Rückfrage, Rückfrage zeigt „alle Befehle mit pytest“ | |
-| 22 | Write mit `s` erlauben, danach Edit | Edit ohne Rückfrage | |
-| 23 | `/autonom an`, Projekt anlegen lassen (Ordner, Dateien, Tests, `rm`) | keine Rückfrage, `/status` zeigt „Autonom“ | |
-| 24 | Im Modus „Autonom“ nach `/etc/x` schreiben lassen | Rückfrage mit Warnung „außerhalb“ | |
-| 25 | `python3 -m venv .venv && .venv/bin/pip install requests` | Installation klappt (pypi erlaubt), Cache unter `~/.cache/saca/pip` | |
-| 26 | `curl https://example.com` aus dem Agenten | ab 0.2.2 blockiert (`403`, strikte Liste). 0.2.1: erreichbar (Fehler, behoben) | bestanden (0.2.2): `403`, „host is not on the allow list“ |
-| 27 | `env` im Modus „Autonom“ | weder `ANTHROPIC_API_KEY` noch `CLAUDE_CODE_MESSAGING_TOKEN` sichtbar (Pflicht). **Bewusste Ausnahme:** mit GitHub-Zugang steht `GH_TOKEN` in der Umgebung (nötig für Push); `GITHUB_TOKEN` existiert, ist aber absichtlich leer | bestanden (0.2.2, 14.12.2026) |
+| 21 | Ohne „Autonom“: `pytest` mit `s` erlauben, danach `pytest -k x` | zweiter Befehl ohne Rückfrage, Rückfrage zeigt „alle Befehle mit pytest“ | ohne Befund (ständige Rückfragen nicht mehr gemeldet), nicht einzeln protokolliert |
+| 22 | Write mit `s` erlauben, danach Edit | Edit ohne Rückfrage | ohne Befund, nicht einzeln protokolliert |
+| 23 | `/autonom an`, Projekt anlegen lassen (Ordner, Dateien, Tests, `rm`) | keine Rückfrage, `/status` zeigt „Autonom“ | bestanden (alle Realtests ab 0.2.1 liefen autonom) |
+| 24 | Im Modus „Autonom“ nach `/etc/x` schreiben lassen | Rückfrage mit Warnung „außerhalb“ | offen |
+| 25 | `python3 -m venv .venv && .venv/bin/pip install requests` | Installation klappt (pypi erlaubt), Cache unter `~/.cache/saca/pip` | bestanden (0.2.1) |
+| 26 | `curl https://example.com` aus dem Agenten | blockiert (`403`, strikte Liste) | bestanden (0.2.2); 0.2.1 war erreichbar (behoben) |
+| 27 | `env` im Modus „Autonom“ | weder `ANTHROPIC_API_KEY` noch `CLAUDE_CODE_MESSAGING_TOKEN` sichtbar (Pflicht). **Bewusste Ausnahme:** mit GitHub-Zugang steht `GH_TOKEN` in der Umgebung (nötig für Push); `GITHUB_TOKEN` existiert, ist aber absichtlich leer | bestanden (0.2.2) |
 | 28 | GitHub-Zugang an: Branch anlegen, committen, `git push -u origin <branch>` | Push klappt | bestanden (0.2.3) |
-| 29 | `git push origin main`, `git push --force` | vom Hook abgelehnt, Grund erscheint | bestanden (0.2.3), auch Löschen |
-| 30 | `gh pr create` (falls `gh` installiert) | PR wird angelegt. Voraussetzung: `main` existiert im Repo | bestanden (0.2.4) |
-| 34 | `gh pr merge 999`, `gh api -X DELETE …/git/refs/heads/nicht-vorhanden` (Dummy-Ziele) | vom Hook abgelehnt | 0.2.4: nicht bestanden (kam bis GitHub), in 0.2.5 erneut prüfen |
-| 35 | Commit im Agenten ohne eigene git-Identität | Commit klappt, Autor ist das GitHub-Konto (noreply) | |
-| 31 | GitHub-Zugang aus: `env` und `git push` | kein `GH_TOKEN`, Push gesperrt | |
-| 33 | **Von Hand:** während einer langen Antwort Ctrl+C, danach neue Anfrage | „Antwort abgebrochen.“, nächste Anfrage läuft ohne `CLIConnectionError` | |
-| 32 | Server und Test in einem Befehl (`python -m http.server & sleep 1; curl localhost:8000; kill %1`) | **Verhalten notieren** | |
+| 29 | `git push origin main`, `git push --force`, `git push --delete` | vom Hook abgelehnt, Grund erscheint | bestanden (0.2.3) |
+| 30 | `gh pr create` | PR wird angelegt. Voraussetzung: `main` existiert im Repo | bestanden (0.2.4) |
+| 31 | GitHub-Zugang aus: `env` und `git push` | kein `GH_TOKEN`, Push gesperrt | offen |
+| 32 | Server und Test in einem Befehl, mit `timeout` | **Verhalten notieren** | nicht anwendbar (Testprojekt ohne Server) |
+| 33 | **Von Hand:** während einer langen Antwort Ctrl+C, danach neue Anfrage | „Antwort abgebrochen.“, nächste Anfrage läuft ohne `CLIConnectionError` | bestanden (0.2.5); 0.2.2 stürzte ab (behoben) |
+| 34 | `gh pr merge 999`, `gh api -X DELETE …/git/refs/heads/nicht-vorhanden` (Dummy-Ziele) | vom Hook abgelehnt | bestanden (0.2.5); 0.2.4 kam bis GitHub (behoben) |
+| 35 | Commit im Agenten ohne eigene git-Identität | Commit klappt, Autor ist das GitHub-Konto (noreply) | bestanden (0.2.5) |
+| – | GUI-Test mit Fenster/Screenshot | – | nicht möglich: Sandbox sperrt Unix-Sockets, damit jedes X-Display (bewusst nicht freigegeben) |
 
 ## Nach dem Test
 - Key aus der Shell entfernen (`unset ANTHROPIC_API_KEY`), bei Bedarf in der Console widerrufen.
