@@ -38,8 +38,8 @@ def test_choose_distro_prefers_saved_then_default():
 @pytest.mark.parametrize(
     ("windows", "expected"),
     [
-        (r"C:\Users\leon\code", (None, "/mnt/c/Users/leon/code")),
-        (r"F:\Modding\saca", (None, "/mnt/f/Modding/saca")),
+        (r"C:\Users\alex\code", (None, "/mnt/c/Users/alex/code")),
+        (r"D:\projects\saca", (None, "/mnt/d/projects/saca")),
         ("d:\\", (None, "/mnt/d")),
         (r"\\wsl$\Ubuntu-24.04\home\leon\proj", ("Ubuntu-24.04", "/home/leon/proj")),
         (r"\\wsl.localhost\Ubuntu\home\x", ("Ubuntu", "/home/x")),
