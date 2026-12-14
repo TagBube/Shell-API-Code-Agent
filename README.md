@@ -7,16 +7,16 @@ Eine Terminal-Oberfläche für das Claude Agent SDK.
 > **Inoffizielles Projekt, nicht von Anthropic entwickelt oder unterstützt.**
 > `saca` ist ein Arbeitsname (Shell API Code Agent) und kann sich noch ändern.
 
-> **Status: Vorabversion 0.1.3.** Alle Funktionen sind mit Fake-Tests und einer Demo geprüft, aber noch nicht mit einem echten API-Key. Der Realtest steht aus ([docs/realtest.md](docs/realtest.md)). Bitte nur mit einem Testordner und kleinem Budget ausprobieren.
+> **Status: Vorabversion 0.2.5.** Am 14.12.2026 erstmals mit echtem API-Key getestet: Sandbox, Key-Schutz, Netzliste, Modus „Autonom“, GitHub-Zugang und seine Sperren haben bestanden. Einzelne Punkte sind noch offen ([docs/realtest.md](docs/realtest.md)). Bitte mit einem Testordner und kleinem Budget ausprobieren.
 
 <p align="center"><img src="docs/img/projekte.png" alt="Projektübersicht im Launcher" width="780"></p>
 
-Du öffnest einen Projektordner, `CLAUDE.md` wird gelesen, und du arbeitest interaktiv mit dem Modell. Änderungen und Befehle werden vorher abgefragt, Antworten und Tool-Aufrufe erscheinen live, und der Verbrauch ist immer sichtbar.
+Du öffnest einen Projektordner, `CLAUDE.md` wird gelesen, und du arbeitest interaktiv mit dem Modell. Antworten und Tool-Aufrufe erscheinen live, der Verbrauch ist immer sichtbar. Änderungen und Befehle werden vorher abgefragt, oder du schaltest den Modus „Autonom“ ein: Dann legt der Agent im Projektordner selbst Dateien und Ordner an, testet seine Änderungen, pflegt die Doku und arbeitet auf Wunsch mit GitHub (Commit, Push auf Feature-Branches, Pull Requests).
 
 ## Windows: Installer (empfohlen)
 Lade aus den [Releases](https://github.com/TagBube/Shell-API-Code-Agent/releases) die Datei `saca-setup-<version>.exe` und führe sie aus. Sie installiert pro Benutzer, ohne Administratorrechte. Windows zeigt eine SmartScreen-Warnung („Weitere Informationen“, „Trotzdem ausführen“), weil der Installer nicht signiert ist.
 
-Beim ersten Start prüft der Assistent, was fehlt, und richtet es mit einem Klick pro Schritt ein: WSL2 (mit Ubuntu, falls noch nicht vorhanden; dafür sind Administratorrechte und ein Neustart nötig), Python, die Sandbox (`bubblewrap`, `socat`) und `saca` selbst. Danach legst du in den Einstellungen deinen API-Schlüssel an und fügst Projekte hinzu.
+Beim ersten Start prüft der Assistent, was fehlt, und richtet es mit einem Klick pro Schritt ein: WSL2 (mit Ubuntu, falls noch nicht vorhanden; dafür sind Administratorrechte und ein Neustart nötig), Python, `git`, die Sandbox (`bubblewrap`, `socat`) und `saca` selbst. Optional kommen Werkzeuge für Tests und Pull Requests dazu (`curl`, `gh`, `python3-tk`). Danach legst du in den Einstellungen deinen API-Schlüssel an und fügst Projekte hinzu.
 
 | Einrichtung | Terminal |
 |---|---|
@@ -26,7 +26,7 @@ Was der Launcher kann:
 - **Projekte:** Ordner hinzufügen, umbenennen, anheften, suchen. `CLAUDE.md` wird erkannt. Jede Sitzung öffnet sich als Tab.
 - **Einstellungen:** mehrere API-Schlüssel als Profile (Windows-Anmeldeinformationsspeicher, nie in Dateien), Modell, Budget, Schriftgröße, WSL-Distribution.
 - **Arbeitsweise:** Schalter „Autonom arbeiten“ (keine Rückfragen im Projektordner, Sandbox bleibt aktiv) und weitere erlaubte Domains für die Sandbox.
-- **GitHub:** Verbindung über die GitHub-CLI („Von GitHub-CLI übernehmen“, „Bei GitHub anmelden“) oder per Token. Mit eingeschaltetem Zugang committet und pusht der Agent auf Feature-Branches und öffnet Pull Requests.
+- **GitHub:** Verbindung über die GitHub-CLI („Von GitHub-CLI übernehmen“, „Bei GitHub anmelden“) oder per Token. Mit eingeschaltetem Zugang committet und pusht der Agent auf Feature-Branches und öffnet Pull Requests. Ist in WSL keine eigene git-Identität eingerichtet, committet er als dein GitHub-Konto (`…@users.noreply.github.com`).
 - **Updates:** „Nach Updates suchen“ nutzt die GitHub-Releases dieses Repos und installiert über denselben Installer.
 
 <p align="center"><img src="docs/img/einstellungen.png" alt="Einstellungen" width="780"></p>
@@ -43,7 +43,7 @@ Der Agent läuft aus Sicherheitsgründen weiterhin in einer Linux-Sandbox unter 
 ## Installation und erster Start (Linux, macOS, WSL2 von Hand)
 Aus dem Release:
 ```bash
-pipx install https://github.com/TagBube/Shell-API-Code-Agent/releases/download/v0.1.3/saca-0.1.3-py3-none-any.whl
+pipx install https://github.com/TagBube/Shell-API-Code-Agent/releases/download/v0.2.5/saca-0.2.5-py3-none-any.whl
 ```
 
 Oder aus dem Quellcode:
@@ -80,14 +80,18 @@ Ohne gültigen Key startet das Programm nicht. Es fällt nie auf einen vorhanden
 | `/model [sonnet\|opus\|haiku]` | Modell anzeigen oder wechseln |
 | `/clear` | neue Unterhaltung (das Budget läuft weiter) |
 | `/cost` | Verbrauch je Modell und Schätzung |
-| `/status` | Ordner, Modell, Anmeldung, Budget |
+| `/status` | Ordner, Modell, Anmeldung, Budget, Freigabe-Modus, GitHub-Zugang |
 | `/budget [usd]` | Sitzungsbudget anzeigen oder setzen |
 | `/compact [Hinweise]` | Kontext verdichten |
 | `/resume [Nummer]` | frühere Sitzung dieses Ordners fortsetzen |
 | `/autonom [an\|aus]` | ohne Rückfragen im Projektordner arbeiten (Sandbox bleibt aktiv) |
 | `/exit` | beenden |
 
-`Ctrl+C` bricht die laufende Antwort ab, ohne das Programm zu beenden.
+`Ctrl+C` bricht die laufende Antwort ab, ohne das Programm zu beenden; danach geht es mit der nächsten Eingabe normal weiter. Die Statuszeile zeigt neben Modell und Budget, ob „autonom“ und „github“ aktiv sind.
+
+**Was der Agent erfährt:** Modell, Restbudget, Freigabe-Modus, Sandbox-Grenzen und erlaubte Domains. Er soll nach Änderungen testen (in einer venv, mit Zeitlimit für Befehle, die hängen können) und Doku und `CHANGELOG.md` mitpflegen.
+
+**Grenze:** In der Sandbox gibt es kein Display, auch kein virtuelles (`xvfb`), weil Unix-Sockets gesperrt sind. GUI-Logik testet der Agent ohne Fenster; Screenshots und Klicktests machst du selbst.
 
 ## Kosten
 Abgerechnet wird über deinen eigenen Key. Standardmodell ist `claude-sonnet-5-5`. Das Sitzungsbudget (Standard 2 $) warnt bei 80 % und sperrt weitere Anfragen bei 100 %. Der Balken in der Statuszeile zeigt den Stand. **Alle Anzeigen sind clientseitige Schätzungen** und können abweichen oder überschritten werden. Die verbindliche Grenze ist das Ausgabenlimit deines Workspace in der Console. Automatisches Nachkaufen von Guthaben solltest du dort deaktiviert lassen, `saca` löst es nie aus.
@@ -98,7 +102,9 @@ Abgerechnet wird über deinen eigenen Key. Standardmodell ist `claude-sonnet-5-5
 - **Modus „Autonom“** (Schalter, Standard aus): Shell-Befehle und Dateiänderungen im Projektordner laufen ohne Rückfrage. Die Sandbox bleibt aktiv, Pfade außerhalb und Webabrufe fragen weiter.
 - **Projektordner:** Datei-Zugriffe außerhalb des Ordners fragen immer.
 - **Netz:** Shell-Befehle erreichen nur erlaubte Domains (pip, npm, mit GitHub-Zugang auch GitHub; erweiterbar mit `SACA_ALLOWED_DOMAINS` oder in den Einstellungen).
-- **`git push`** ist ohne GitHub-Zugang gesperrt. Mit Zugang erlaubt, aber nie als Force-Push, nie zum Löschen von Remote-Branches und nie direkt auf `main`/`master`. Schütze `main` zusätzlich mit einer Branch-Regel auf GitHub.
+- **`git push`** ist ohne GitHub-Zugang gesperrt. Mit Zugang erlaubt, aber nie als Force-Push, nie zum Löschen von Remote-Branches und nie direkt auf `main`/`master`.
+- **GitHub-CLI:** Auch mit Zugang gesperrt sind `gh pr merge` (mergen entscheidest du), `gh repo delete` sowie Branches und Branch-Schutz über `gh api` ändern oder löschen.
+- **Token:** Mit GitHub-Zugang ist `GH_TOKEN` für Shell-Befehle des Agenten sichtbar (nötig für den Push). Nimm ein fein granuliertes Token nur für ausgewählte Repos und schütze `main` zusätzlich mit einer Branch-Regel auf GitHub; die Sperren in `saca` sind eine zusätzliche Absicherung, keine Garantie.
 
 Was die Sandbox **nicht** schützt: Sie deckt nur Shell-Befehle ab. Wer unbedacht „ja" sagt, erlaubt die Aktion. Lies Rückfragen, vor allem bei fremden Ordnern. Details: [docs/sicherheit.md](docs/sicherheit.md).
 
@@ -130,3 +136,4 @@ Claude ist eine Marke von Anthropic.
 | `SACA_AUTONOMOUS=1` | mit Modus „Autonom“ starten |
 | `SACA_GITHUB=1` und `GH_TOKEN` | GitHub-Zugang für den Agenten (beides nötig) |
 | `SACA_ALLOWED_DOMAINS` | weitere Domains für die Sandbox, mit Komma getrennt |
+| `SACA_GIT_NAME`, `SACA_GIT_EMAIL` | git-Identität für Commits des Agenten, wenn keine eigene konfiguriert ist (setzt der Launcher aus dem GitHub-Konto) |
