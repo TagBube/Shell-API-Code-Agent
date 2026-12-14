@@ -14,7 +14,7 @@ Der verbindliche Projektauftrag steht in `docs/projektauftrag.md` (Abschnitte 1�
 
 ## Regeln (Kurzfassung, Details im Auftrag)
 - Rechtlich (Abschn. 2): nie "Claude Code"/"Clone"/"Alternative" in Name oder Texten, keine nachgeahmte Optik, kein Code aus Claude Code, SDK/CLI nicht ins Repo kopieren. Nur API-Key, nie claude.ai-Login oder Abo-Limits.
-- Sicherheit (3.3): `can_use_tool` für Rückfragen, kein `bypassPermissions`, Sandbox strikt, API-Key nie in Logs/Fehlern/Sitzungsdateien und nicht in der Sandbox sichtbar, Vertrauensabfrage bei fremden Ordnern.
+- Sicherheit (3.3): `can_use_tool` für Rückfragen, kein `bypassPermissions`, Sandbox strikt, API-Key nie in Logs/Fehlern/Sitzungsdateien und nicht in der Sandbox sichtbar, Vertrauensabfrage bei fremden Ordnern. Modus „Autonom“ (3.3a) und GitHub-Zugang (3.3b) sind Schalter, Standard aus; die Sandbox bleibt auch dann die Grenze.
 - Auth (3.1): ohne gültigen Key kein Start; `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_USE_BEDROCK/VERTEX/FOUNDRY` für den Agent-Prozess entfernen.
 - Repo (5): Feature-Branch + PR mit Review, kleine Commits (`feat:`, `fix:`, `docs:`, `test:`, `chore:`), **kein Push ohne ausdrückliche Bestätigung**.
 - Tests und CI machen keine echten API-Aufrufe, das SDK wird gemockt.

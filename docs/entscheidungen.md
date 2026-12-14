@@ -55,3 +55,17 @@ Schlicht und modern, in der Anmutung der Code-Ansicht der Claude-Desktop-App, ab
 - Neuer Befehl `/budget` (nicht im Auftrag, aber für das einstellbare Budget nötig). `demo` ist als Projektname reserviert.
 - `/compact` und `/resume` folgen in Meilenstein 5.
 - Mit echtem Key zu prüfen: ob `total_cost_usd` nach `resume` (Budgetänderung) bei 0 oder beim wiederhergestellten Wert beginnt. Wir gehen von 0 aus. Weicht es ab, zählt das Budget kurzzeitig falsch.
+
+## Realtest 14.12.2026 und Modus „Autonom“
+Erster Test mit echtem Key (Testprojekt angelegt, Bericht der Agent-Sitzung in `realtest.md` im lokalen Ordner, von Haiku verfasst, daher nur als Hinweis gewertet). Befunde:
+- Trotz „für diese Sitzung erlauben“ wurde ständig gefragt. Ursache: Bash-Freigaben galten nur für den exakten Befehlstext, Datei-Tools wurden einzeln gemerkt. Neu: Freigabe nach Befehlsanfang, Datei-Tools als Gruppe (Projektauftrag 3.3).
+- Der Agent konnte nicht selbst testen: Netz ohne Domainliste praktisch gesperrt, `~/.cache/pip` in der Sandbox nicht beschreibbar, `python3-tk` fehlt in der Distribution, `sudo` ist in der Sandbox gesperrt (gewollt).
+- Der Agent kannte Budget und Sandbox-Grenzen nicht, weil saca sie nicht mitteilt. Neu: Hinweis per `system_prompt.append`.
+- Gewollt und unverändert: `.claude/` in der Sandbox schreibgeschützt, Zugangsdaten (SSH, Cloud) versteckt, kein `sudo`.
+
+Entscheidung (Nutzer, 14.12.2026): Ziel ist ein Arbeiten ohne ständige Rückfragen, mit Tests, Doku und GitHub-Push durch den Agenten. Umsetzung als zwei Schalter, beide Standard aus: Modus „Autonom“ (Projektauftrag 3.3a) und GitHub-Zugang (3.3b). `bypassPermissions` bleibt ausgeschlossen, die Sandbox bleibt die Grenze. Push mit Geländern: kein Force-Push, kein Löschen von Remote-Branches, kein direkter Push auf `main`/`master`.
+
+Laut SDK-Doku nicht gesichert und im nächsten Realtest zu prüfen:
+- Ob das Python-SDK `sandbox.credentials` und `sandbox.filesystem` durchreicht (fehlen im `SandboxSettings`-Typ). Realtest Punkt 5 (`env` zeigt den Key nicht) ist deshalb Pflicht.
+- Wie eine Netzanfrage an eine nicht erlaubte Domain im Modus `default` behandelt wird (Weg über `can_use_tool` ist nicht dokumentiert).
+- Ob ein in einem Befehl gestarteter Server in späteren Befehlen erreichbar ist.

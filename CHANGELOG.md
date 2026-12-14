@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- docs: Projektauftrag um Modus „Autonom“ (3.3a), GitHub-Zugang (3.3b) und Meilensteine 6–8 erweitert; Realtest-Befunde vom 14.12.2026 in `docs/entscheidungen.md`
 
 ## [0.1.3] - 2026-12-11
 - fix: Die gepackte Exe startete keine Terminal-Sitzung (Exit-Code `0xC000013A`), weil `OpenConsole.exe` und `winpty-agent.exe` von pywinpty im Paket fehlten. Der Build nimmt sie jetzt mit auf und prüft das Paket; neuer Selbsttest `saca-launcher.exe --selftest` (schreibt `selftest.txt` im Einstellungsordner)
