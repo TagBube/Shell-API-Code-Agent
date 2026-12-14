@@ -6,6 +6,7 @@ below, so tests can replace the backend with a fake (no key, no network).
 
 from __future__ import annotations
 
+import contextlib
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -80,6 +81,8 @@ def agent_hint(
         "(python3 -m venv .venv), nicht systemweit.",
         "Arbeitsweise: Nach Änderungen die Tests ausführen und Fehler beheben. Doku und "
         "CHANGELOG bei Verhaltensänderungen mitpflegen.",
+        "Befehle, die hängen können (Server, GUI, Netz), immer begrenzen, z. B. mit "
+        "timeout 60, und gestartete Hintergrundprozesse im selben Befehl wieder beenden.",
         "GUI: Das echte Display ist aus der Sandbox nicht erreichbar. Für GUI-Tests und "
         "Screenshots ein virtuelles Display im selben Befehl nutzen, falls installiert: "
         "xvfb-run -a python3 app.py, Screenshots z. B. mit Pillow (pip in der venv) im selben "
@@ -264,6 +267,7 @@ class SdkBackend:
         self._client: Any = None
         self._max_budget: float | None = None
         self._resume: str | None = None
+        self._last_session: str | None = None  # to resume after the agent process died
 
     def set_budget(self, remaining_usd: float | None) -> None:
         """Takes effect when the SDK client (re)connects; also a client-side estimate only."""
@@ -325,12 +329,36 @@ class SdkBackend:
             self._client = client
         return self._client
 
+    async def _drop_dead_client(self) -> None:
+        """Forget a client whose agent process has ended; the next connect resumes."""
+        client, self._client = self._client, None
+        self._resume = self._last_session or self._resume
+        if client is not None:
+            with contextlib.suppress(Exception):
+                await client.disconnect()
+
     async def send(self, prompt: str) -> AsyncIterator[Event]:
+        from claude_agent_sdk import CLIConnectionError, ProcessError
+
         client = await self._ensure()
-        await client.query(prompt)
-        async for message in client.receive_response():
-            for event in translate(message):
-                yield event
+        try:
+            await client.query(prompt)
+        except CLIConnectionError:
+            # The agent process is gone (e.g. killed by a signal) before anything was sent:
+            # reconnect once, resuming the conversation, and send the prompt again.
+            await self._drop_dead_client()
+            yield Notice("Der Agent-Prozess war beendet. Neu verbunden, Unterhaltung fortgesetzt.")
+            client = await self._ensure()
+            await client.query(prompt)
+        try:
+            async for message in client.receive_response():
+                for event in translate(message):
+                    if isinstance(event, (SessionStart, TurnEnd)) and event.session_id:
+                        self._last_session = event.session_id
+                    yield event
+        except (CLIConnectionError, ProcessError):
+            await self._drop_dead_client()
+            raise
 
     async def interrupt(self) -> None:
         if self._client is not None:

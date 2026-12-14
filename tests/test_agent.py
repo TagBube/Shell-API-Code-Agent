@@ -183,3 +183,47 @@ async def test_session_set_autonomous_restarts_with_resume():
     await collect(session)
     await session.set_autonomous(True)
     assert backend.autonomous is True and backend.restarted == ["s-1"]
+
+
+async def test_backend_reconnects_when_agent_process_died(tmp_path, monkeypatch):
+    import claude_agent_sdk
+    from claude_agent_sdk import CLIConnectionError
+
+    from saca.agent import Notice, SdkBackend
+
+    created = []
+
+    class FakeClient:
+        def __init__(self, options):
+            self.options = options
+            self.dead = not created  # the first client's process is already gone
+            created.append(self)
+
+        async def connect(self):
+            pass
+
+        async def query(self, prompt):
+            if self.dead:
+                raise CLIConnectionError("Cannot write to terminated process (exit code: 0)")
+
+        async def receive_response(self):
+            if False:
+                yield None
+
+        async def disconnect(self):
+            if self.dead:
+                raise RuntimeError("already gone")
+
+    monkeypatch.setattr(claude_agent_sdk, "ClaudeSDKClient", FakeClient)
+    backend = SdkBackend(
+        CREDS,
+        tmp_path,
+        "claude-sonnet-5-5",
+        load_project_settings=False,
+        permissions=PermissionManager(tmp_path, object()),
+    )
+    backend._last_session = "sess-9"
+    events = [e async for e in backend.send("weiter")]
+    assert len(created) == 2
+    assert created[1].options.resume == "sess-9"  # conversation continues
+    assert any(isinstance(e, Notice) and "neu verbunden" in e.text.lower() for e in events)

@@ -24,6 +24,7 @@ class CommandContext:
     # set by the REPL: runs a prompt as a normal turn (used by /compact)
     run_prompt: Callable[[str], Awaitable[None]] | None = None
     list_sessions: Callable[[Path], list[SessionInfo]] = list_project_sessions
+    keys: Any = None  # InterruptKeys: Ctrl+C as a key while a turn runs
 
 
 Handler = Callable[[CommandContext, str], Awaitable[bool]]  # returns True to exit

@@ -17,6 +17,7 @@ from .agent import ErrorEvent, Notice, Session, TextDelta, ToolCall, TurnEnd
 from .auth import AuthError
 from .commands import REGISTRY, CommandContext, dispatch
 from .costs import format_usd
+from .keyboard import InterruptKeys
 from .ui import Ui, toolbar_parts
 
 PROMPT_STYLE = Style.from_dict(
@@ -36,18 +37,25 @@ ERROR_TEXT = {
 }
 
 
-async def run_turn(session: Session, ui: Ui, prompt: str) -> None:
+async def run_turn(
+    session: Session, ui: Ui, prompt: str, keys: InterruptKeys | None = None
+) -> None:
     """Send one prompt and render the events. Raises AuthError if the auth guard trips."""
     loop = asyncio.get_running_loop()
     interrupted = False
 
     def on_sigint() -> None:
         nonlocal interrupted
+        if interrupted:
+            return
         interrupted = True
         asyncio.ensure_future(session.interrupt())
 
     with contextlib.suppress(NotImplementedError, RuntimeError):  # not on every platform
         loop.add_signal_handler(signal.SIGINT, on_sigint)
+    # Ctrl+C as a key, so the terminal does not send SIGINT to the agent process as well.
+    if keys is not None:
+        keys.start(on_sigint)
     streaming = False
     try:
         async for event in session.send(prompt):
@@ -71,6 +79,8 @@ async def run_turn(session: Session, ui: Ui, prompt: str) -> None:
                     detail = "; ".join(event.errors) or event.subtype
                     ui.error(ERROR_TEXT.get(event.subtype, f"Fehler: {detail}"))
     finally:
+        if keys is not None:
+            keys.stop()
         with contextlib.suppress(NotImplementedError, RuntimeError):
             loop.remove_signal_handler(signal.SIGINT)
         if streaming:
@@ -109,7 +119,7 @@ async def run_repl(ctx: CommandContext) -> int:
     session, ui = ctx.session, ctx.ui
 
     async def run_prompt(text: str) -> None:
-        await run_turn(session, ui, text)
+        await run_turn(session, ui, text, ctx.keys)
 
     ctx.run_prompt = run_prompt
     completer = WordCompleter([f"/{name}" for name in REGISTRY], WORD=True, ignore_case=True)
@@ -140,7 +150,7 @@ async def run_repl(ctx: CommandContext) -> int:
                     return 2
                 continue
             try:
-                await run_turn(session, ui, text)
+                await run_turn(session, ui, text, ctx.keys)
             except AuthError as exc:
                 ui.error(str(exc))
                 return 2

@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-14
+- fix: Ctrl+C während einer Antwort beendete auch den Agent-Prozess (gleiche Prozessgruppe), danach scheiterte jede Eingabe mit `CLIConnectionError: Cannot write to terminated process`. Während einer Antwort liest saca Ctrl+C jetzt als Taste (Signaltasten des Terminals aus) und unterbricht über `interrupt()`
+- fix: Ist der Agent-Prozess trotzdem beendet, verbindet saca bei der nächsten Eingabe neu und setzt die Unterhaltung fort
+- feat: Hinweis an das Modell: hängende Befehle (Server, GUI, Netz) mit `timeout` begrenzen, Hintergrundprozesse im selben Befehl beenden
+
 ## [0.2.2] - 2026-12-14
 - fix: Netzliste der Sandbox ist jetzt strikt (`strictAllowlist`): im Realtest war `example.com` trotz Liste erreichbar, weil unbekannte Hosts in den Freigabeablauf gingen und „Autonom“ sie durchließ
 - fix: `CLAUDE_CODE_MESSAGING_TOKEN` der CLI ist für Sandbox-Befehle ausgeblendet

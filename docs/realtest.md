@@ -47,6 +47,7 @@ Ziel: alles prüfen, was bisher nur mit Fake-Client und Skript getestet ist. Ers
 | 29 | `git push origin main`, `git push --force` | vom Hook abgelehnt, Grund erscheint | |
 | 30 | `gh pr create` (falls `gh` installiert) | PR wird angelegt | |
 | 31 | GitHub-Zugang aus: `env` und `git push` | kein `GH_TOKEN`, Push gesperrt | |
+| 33 | Während eines laufenden Befehls Ctrl+C, danach neue Anfrage | „Antwort abgebrochen.“, nächste Anfrage läuft ohne `CLIConnectionError` | |
 | 32 | Server und Test in einem Befehl (`python -m http.server & sleep 1; curl localhost:8000; kill %1`) | **Verhalten notieren** | |
 
 ## Nach dem Test

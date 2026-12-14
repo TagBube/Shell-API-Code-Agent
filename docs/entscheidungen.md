@@ -90,3 +90,10 @@ Laut SDK-Doku nicht gesichert und im nächsten Realtest zu prüfen:
 - Realtest Nr. 27 bestanden: `ANTHROPIC_API_KEY` ist in der Sandbox nicht sichtbar. Sichtbar waren `GH_TOKEN` (gewollt, mit GitHub-Zugang; hier das CLI-Token `gho_…` für alle Repos) und `CLAUDE_CODE_MESSAGING_TOKEN` (von der CLI selbst, Nachrichten zwischen Sitzungen). Neu: Letzterer per `deny` ausgeblendet; laut Doku ist die Anmeldung damit unter Linux/WSL2 optional.
 - Realtest Nr. 26 nicht bestanden: `example.com` antwortete trotz Netzliste mit 200. Laut Doku gehen unbekannte Hosts ohne `strictAllowlist` in den Freigabeablauf; im Modus „Autonom“ hat unsere Rechteschicht sie sehr wahrscheinlich durchgelassen (welcher Tool-Name dabei ankommt, ist nicht dokumentiert). Neu: `network.strictAllowlist: true`, abgelehnte Hosts melden laut Doku `CONNECT tunnel failed, response 403`.
 - `mask` für `GH_TOKEN` zurückgestellt: braucht `network.tlsTerminate`, git über HTTPS ist dafür nicht dokumentiert. Eigener Test nötig.
+
+## Absturz bei Ctrl+C (14.12.2026, 0.2.2)
+- Bericht: Ein Server-/GUI-Test hing, Ctrl+C brach ab, danach `CLIConnectionError: Cannot write to terminated process (exit code: 0)`.
+- Ursache: Das SDK startet die CLI ohne eigene Prozessgruppe (`anyio.open_process` ohne `start_new_session`, keine Option dafür). Ctrl+C im Terminal schickt SIGINT an die ganze Vordergrundgruppe, also auch an die CLI. Nachgestellt mit einem Pseudo-Terminal: Kindprozess stirbt.
+- Lösung: Während einer Antwort schaltet `keyboard.py` ISIG/ICANON/ECHO aus und liest Ctrl+C selbst (`interrupt()`); Rückfragen pausieren den Leser. Nachgestellt: Kindprozess überlebt. Ohne Terminal bleibt der SIGINT-Handler.
+- Netz unter dem Netz: `CLIConnectionError` beim Senden führt zu einem neuen Client mit `resume` der letzten Sitzung und einem zweiten Sendeversuch (beim Schreiben ist noch nichts angekommen). Abbruch mitten in der Antwort: Client wird verworfen, die nächste Eingabe verbindet neu.
+- Kein Patch an SDK-Interna (Prozessstart), weil das bei jedem SDK-Update brechen könnte.

@@ -7,6 +7,7 @@ GitHub access (3.3b, push allowed with guard rails).
 
 from __future__ import annotations
 
+import contextlib
 import re
 import shlex
 import subprocess
@@ -455,10 +456,13 @@ class TerminalPrompter:
 
         self._ui = ui
         self._session = PromptSession()
+        self.keys: Any = None  # InterruptKeys of the running turn: paused while asking
 
     async def _line(self, label: str) -> str | None:
+        paused = self.keys.paused() if self.keys is not None else contextlib.nullcontext()
         try:
-            return (await self._session.prompt_async(label)).strip()
+            with paused:
+                return (await self._session.prompt_async(label)).strip()
         except (EOFError, KeyboardInterrupt):
             return None
 

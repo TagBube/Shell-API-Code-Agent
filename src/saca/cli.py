@@ -23,6 +23,7 @@ from .config import (
 )
 from .costs import CostTracker
 from .demo import DEMO_CREDENTIALS, DemoBackend, demo_sessions
+from .keyboard import InterruptKeys
 from .permissions import PermissionManager, TerminalPrompter, project_files_of_interest
 from .repl import run_repl
 from .sandbox import missing_sandbox_tools
@@ -116,8 +117,11 @@ def _run(target: str | None, store: Store) -> int:
 
     token = github_token()
     autonomous = start_autonomous()
+    keys = InterruptKeys()
+    prompter = TerminalPrompter(ui)
+    prompter.keys = keys
     permissions = PermissionManager(
-        folder, TerminalPrompter(ui), autonomous=autonomous, github=token is not None
+        folder, prompter, autonomous=autonomous, github=token is not None
     )
     model = start_model()
     backend = SdkBackend(
@@ -132,7 +136,9 @@ def _run(target: str | None, store: Store) -> int:
         pip_cache=pip_cache_dir(),
     )
     session = Session(backend, credentials, model, CostTracker(start_budget()))
-    ctx = CommandContext(session, ui, folder, credentials.source, trusted, permissions=permissions)
+    ctx = CommandContext(
+        session, ui, folder, credentials.source, trusted, permissions=permissions, keys=keys
+    )
     ui.banner(folder, model, credentials.source, trusted)
     if autonomous:
         ui.notice("Modus Autonom: keine Rückfragen im Projektordner (/autonom aus schaltet ab).")
@@ -145,7 +151,10 @@ def _run_demo() -> int:
     """Scripted session: real interface and permission prompts, no API key, no network."""
     ui = Ui()
     folder = Path.cwd()
-    permissions = PermissionManager(folder, TerminalPrompter(ui))
+    keys = InterruptKeys()
+    prompter = TerminalPrompter(ui)
+    prompter.keys = keys
+    permissions = PermissionManager(folder, prompter)
     model = start_model()
     backend = DemoBackend(permissions, model)
     session = Session(backend, DEMO_CREDENTIALS, model, CostTracker(start_budget()))
@@ -158,6 +167,7 @@ def _run_demo() -> int:
         permissions=permissions,
         demo=True,
         list_sessions=demo_sessions,
+        keys=keys,
     )
     ui.banner(folder, model, "demo", True, demo=True)
     return asyncio.run(run_repl(ctx))
